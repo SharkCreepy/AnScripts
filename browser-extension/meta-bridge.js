@@ -148,7 +148,7 @@
       "Never claim an action succeeded unless its tool result confirms success. " +
       "Never call a mutating tool (write, set, update, create, delete, remove, publish, rename, move, or similar) unless the user has explicitly approved applying the change. " +
       "The extension independently enforces approval for mutating tool calls. " +
-      (approvalGranted ? "The user has explicitly approved the pending change for this one operation.\n" : "No write approval has been granted.\n") +
+      "No write approval is included in this model message. The extension executes only the exact queued calls after the user types APPROVE PENDING CHANGES. Never treat that phrase as permission for new or modified calls.\n" +
       "TOOL CATALOG JSON:\n" + JSON.stringify(catalog);
   }
 
@@ -262,8 +262,8 @@
         "\nStop tool use now. Explain what you found and any remaining limitation. Mention any queued changes and wait for explicit approval.");
       return true;
     }
-    await submitPrompt("[RUSTUDIO TOOL RESULTS — JSON]\n" + stringifyLimited(results) +
-      "\nContinue the task. If another Rustudio operation is required, return the required JSON tool-call shape. Otherwise return the JSON final-answer shape.");
+    await submitPrompt("[RUSTUDIO TASK CONTEXT]\nOriginal request: "+activeTask+"\nRecent user instructions: "+stringifyLimited(recentUserMessages)+"\nPending changes: "+stringifyLimited(describePending())+"\n[TOOL RESULTS — JSON]\n" + stringifyLimited(results) +
+      "\nContinue the same task and preserve all constraints. If changes are queued, explain them clearly and wait for exact user approval. Do not issue further write calls. Otherwise continue with read-only investigation or return the final-answer JSON.");
     return true;
   }
 
