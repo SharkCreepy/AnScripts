@@ -197,7 +197,6 @@
     // Meta AI sometimes wraps the protocol object in prose or Markdown.
     // Extract the first balanced JSON object containing a top-level rustudio key.
     const source = String(raw || "").trim();
-    const starts = [];
     const marker = source.indexOf('"rustudio"');
     if (marker < 0) return null;
     let start = source.lastIndexOf("{", marker);
@@ -221,7 +220,6 @@
           if (parsed && parsed.rustudio && typeof parsed.rustudio === "object") return parsed.rustudio;
         } catch (_) {}
       }
-      starts.push(start);
       start = source.lastIndexOf("{", start - 1);
     }
     return null;
