@@ -18,6 +18,7 @@
   let recentUserMessages = [];
   let activeTask = "";
   let executedCalls = new Map();
+  let inspectedToolSchemas = new Set();
   let lastProcessed = "";
   let toolRounds = 0;
   let observerLock = false;
@@ -122,40 +123,28 @@
 
   function protocolPrompt(userText) {
     const tools = window.__rustudioTools || [];
+    // Send a compact tool directory first. Meta AI requests full schemas only
+    // for the tools it intends to use, avoiding a huge prompt full of irrelevant schemas.
     const catalog = tools.map(t => ({
       name:t.name,
       description:t.description || "",
-      inputSchema:t.inputSchema || {type:"object",properties:{}},
-      annotations:t.annotations || {}
+      readOnly:t.annotations?.readOnlyHint === true
     }));
     approvalGranted = false;
     return userText +
-      "\n\n[RUSTUDIO JSON BRIDGE — INTERNAL TOOL PROTOCOL]\n" +
-      "PERSISTENT AGENT RULES: You are a general-purpose Roblox Studio engineering agent, not tied to any one game. Treat the latest user request as the active instruction and preserve its constraints throughout this task. Do not silently drop requested details. If a request is ambiguous, ask one focused clarification rather than guessing. " +
-      "ACTIVE TASK CONTEXT: " + JSON.stringify(activeTask) + "\nRECENT USER MESSAGES: " + JSON.stringify(recentUserMessages) + "\n" +
-      "You can operate the connected Roblox Studio through the Rustudio tools listed in this JSON catalog. " +
-      "Use them for relevant Roblox Studio tasks, including searching and reading scripts, inspecting instances, properties, UI, parts, and other supported objects. " +
-      "Do not assume a particular game, script name, folder layout, or target. Discover the project structure and relevant objects with available search/tree tools. " +
-      "PERSISTENT PROJECT MEMORY — REQUIRED: Each Roblox experience you work on must have exactly one ModuleScript named Anscript-Memory directly inside ServerStorage. This is the agent's project knowledge base, not player save data. At the start of a task, discover ServerStorage and look for that exact ModuleScript. If it exists, read its COMPLETE source and use its verified entries as project context before inspecting or changing systems. If it does not exist, create it using available Rustudio tools, but queue the creation for explicit user approval like every other mutation. Do not assume a create/search tool exists; inspect the catalog and use the actual supported tools. " +
-      "Anscript-Memory format: return a table with Version = 1, Project = game.Name, UpdatedAt = an ISO timestamp string, and Entries = an array of records. Each record has Id, Category, Summary, Details, RelatedPaths (array of full instance paths), and UpdatedAt. Include public methods Get(id), Search(query), List(category), Upsert(entry), and Remove(id). Search should case-insensitively match Id, Category, Summary, and Details. Upsert replaces an entry with the same Id or appends it; Remove deletes by Id. Keep the module valid Luau and return the table. " +
-      "Memory quality rules: store only verified, reusable project facts—architecture, folder/script locations, system behavior, important configuration, known bugs, fixes, and user-approved design decisions. Never store guesses, temporary chat text, credentials, tokens, private personal data, or player-specific sensitive data. Use stable descriptive IDs, concise summaries, and exact RelatedPaths. Avoid duplicate or obsolete entries; update the existing entry rather than appending duplicates. " +
-      "After completing an approved project change, update Anscript-Memory with the confirmed result and verify the ModuleScript source. If a task reveals a useful correction, propose the memory update for approval; never bypass the normal mutation approval queue. Do not claim memory was saved until the tool confirms it. If memory cannot be created or read because the required tools are unavailable, explain that clearly and continue safely without inventing memory contents. " +
-      "Act as a general Roblox Studio engineering agent: inspect, plan, diagnose, explain, build, debug, and optimize any system in any experience. " +
-      "For non-trivial tasks, gather context first, then make a concise plan. Prefer targeted tool calls over broad repeated scans. " +
-      "Read the complete relevant source before proposing edits. Preserve unrelated behavior and avoid speculative refactors. " +
-      "After approved edits, read changed objects back and verify the result where possible. " +
-      "Only call tools that exist in the catalog and provide arguments matching their inputSchema. " +
-      "When a tool is needed, respond with ONLY valid JSON in this exact shape: " +
-      "{\"rustudio\":{\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. " +
-      "After tool results are supplied, continue reasoning and make further calls if needed. " +
-      "When finished, respond with ONLY valid JSON: {\"rustudio\":{\"done\":true,\"message\":\"normal user-facing answer\"}}. " +
-      "For unrelated questions, do not call tools; answer normally. " +
-      "Never claim an action succeeded unless its tool result confirms success. " +
-      "Never call a mutating tool (write, set, update, create, delete, remove, publish, rename, move, or similar) unless the user has explicitly approved applying the change. " +
-      "The extension independently enforces approval for every tool not explicitly marked read-only. " +
-      "Before asking for approval, explain each queued operation, its target, and expected effect; never claim it has already been applied. " +
-      "No write approval is included in this model message. The extension executes only the exact queued calls after the user types APPROVE PENDING CHANGES. Never treat that phrase as permission for new or modified calls.\n" +
-      "TOOL CATALOG JSON:\n" + JSON.stringify(catalog);
+      "\n\n[RUSTUDIO AGENT PROTOCOL — JSON ONLY FOR TOOL CONTROL]\n" +
+      "You are a general-purpose Roblox Studio engineering agent. Work on any experience, not a hardcoded game or script. Understand the user's actual request; do not invent targets or assume names/paths. " +
+      "TOOL DISCOVERY: The JSON below is a directory of every available tool. Read tool names and descriptions carefully. Choose the smallest relevant set. Before calling ANY tool, request its full input schema using {\"rustudio\":{\"inspect_tools\":[\"exact_tool_name\"]}}. You may inspect several relevant tools together (maximum 8). Do not guess arguments or call a tool before its schema has been returned. If no listed tool can do the task, say so instead of inventing a tool. " +
+      "After receiving schemas, use only those schemas exactly. For unknown objects or scripts, first use relevant search/tree/list tools; then inspect the exact result. Read the complete relevant script before proposing edits. " +
+      "TOOL CALL FORMAT: When ready to call tools, output ONLY {\"rustudio\":{\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. You can make up to 8 calls per response. " +
+      "ERROR RECOVERY: Tool results include exact errors. If arguments are invalid, read the schema/error, correct the arguments, and try again. Do not repeat an identical failed call. If a tool is unavailable or the error indicates a permission/connection problem, explain it. Never blindly retry a write after a timeout, network failure, or ambiguous server error because it may already have executed. " +
+      "SAFETY: Tools marked read-only may run immediately. Every other tool requires explicit user approval. Before approval, explain each exact operation, target, and effect. Never treat an earlier approval as permission for new or changed operations. " +
+      "TASK CONTEXT: " + JSON.stringify(activeTask) + "\nRECENT USER MESSAGES: " + JSON.stringify(recentUserMessages) + "\nPENDING CHANGES: " + stringifyLimited(describePending()) + "\n" +
+      "PROJECT MEMORY: If ServerStorage contains a ModuleScript named Anscript-Memory, find and read its complete source at the start of relevant Studio tasks and use verified entries as project context. Do not assume it exists. If it is missing, do not create it automatically; propose creation and queue it for explicit approval. " +
+      "If Anscript-Memory exists, it should store verified reusable project facts only, with Version, Project, UpdatedAt, Entries, and methods Get, Search, List, Upsert, Remove. Each entry should contain Id, Category, Summary, Details, RelatedPaths, UpdatedAt. Do not store guesses, credentials, private data, or temporary chat content. Update it only through the normal approval process and verify the source afterward. " +
+      "After tool results arrive, continue the same task, preserving all constraints. Use additional discovery/schema requests or tool calls as needed. Verify completed changes by reading affected objects back. Never claim success without tool confirmation. " +
+      "When finished, output ONLY {\"rustudio\":{\"done\":true,\"message\":\"user-facing answer\"}}. For unrelated questions, answer normally without tools. " +
+      "TOOL DIRECTORY JSON:\n" + JSON.stringify(catalog);
   }
 
   function getAssistantNodes() {
@@ -228,6 +217,7 @@
     const tools = window.__rustudioTools || [];
     const toolInfo = tools.find(t => t.name === call.tool);
     if (!toolInfo) return {ok:false,error:"Tool is not available: " + call.tool};
+    if (!inspectedToolSchemas.has(call.tool)) return {ok:false,error:"Schema not inspected for " + call.tool + ". First request it with rustudio.inspect_tools."};
     const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");
     if (schemaError) return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
     const callKey=call.tool+":"+JSON.stringify(call.arguments);
@@ -247,6 +237,27 @@
   async function processProtocolReply(node, raw, round) {
     const payload = parseJsonReply(raw);
     if (!payload) return false;
+    if (payload.inspect_tools !== undefined) {
+      if (!Array.isArray(payload.inspect_tools) || !payload.inspect_tools.length) {
+        await submitPrompt("[RUSTUDIO PROTOCOL ERROR] inspect_tools must be a non-empty array of exact tool names from the tool directory. Request valid schemas and continue.");
+        return true;
+      }
+      const tools = window.__rustudioTools || [];
+      const requested = [...new Set(payload.inspect_tools)].slice(0,8);
+      const schemas = [];
+      for (const name of requested) {
+        const tool = tools.find(item => item.name === name);
+        if (!tool) {
+          schemas.push({name,error:"Tool name is not in the available catalog."});
+          continue;
+        }
+        inspectedToolSchemas.add(name);
+        schemas.push({name,description:tool.description || "",inputSchema:tool.inputSchema || {type:"object",properties:{}},annotations:tool.annotations || {}});
+      }
+      await submitPrompt("[RUSTUDIO TOOL SCHEMAS — JSON]\n" + stringifyLimited(schemas) +
+        "\nUse these exact schemas. Validate every argument against the schema. Now perform the task using the relevant tools. If another tool is needed, request its schema first. Output tool calls or the final-answer JSON.");
+      return true;
+    }
     if (payload.done === true) {
       const message = typeof payload.message === "string" ? payload.message : "Rustudio task completed.";
       node.textContent = message;
@@ -321,6 +332,7 @@
     if(recentUserMessages.length>8) recentUserMessages.shift();
     activeTask=userText;
     executedCalls.clear();
+    inspectedToolSchemas = new Set();
     busy = true;
     toolRounds = 0;
     lastProcessed = "";
