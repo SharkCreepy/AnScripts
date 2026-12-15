@@ -207,7 +207,7 @@
         const ch = source[i];
         if (inString) {
           if (escaped) escaped = false;
-          else if (ch === "\\\\") escaped = true;
+          else if (ch === "\\") escaped = true;
           else if (ch === '"') inString = false;
           continue;
         }
@@ -356,7 +356,8 @@
       // with a shorter, explicit hand-off; never loop or claim the tools ran.
       const refusal = /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,100}\b(available|connected|access|call|use)\b/i.test(raw) ||
         /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(connected|available)\b.{0,60}\b(tools?|Rustudio)\b/i.test(raw);
-      if (!refusal || protocolRetryUsed || !connected || !(window.__rustudioTools || []).length) return;
+      if (!refusal || !connected || !(window.__rustudioTools || []).length) return;
+      if (protocolRetryUsed) { setStatus("Meta AI did not use Rustudio tools"); return; }
       lastProcessed = raw;
       protocolRetryUsed = true;
       observerLock = true;
