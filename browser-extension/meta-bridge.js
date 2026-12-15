@@ -91,7 +91,7 @@
       inputSchema:t.inputSchema || {type:"object",properties:{}}
     }));
     const approved = isApproval(userText);
-    if (approved) approvalGranted = true;
+    approvalGranted = approved;
     return userText +
       "\n\n[RUSTUDIO JSON BRIDGE — INTERNAL TOOL PROTOCOL]\n" +
       "You can operate the connected Roblox Studio through the Rustudio tools listed in this JSON catalog. " +
@@ -138,7 +138,7 @@
   }
 
   function isMutatingTool(name) {
-    return /(^|[_-])(set|write|update|create|delete|remove|destroy|publish|rename|move|insert|clone|save)([_-]|$)/i.test(name) ||
+    return /(^|[_-])(set|write|edit|apply|update|create|delete|remove|destroy|publish|rename|move|insert|clone|save|configure)([_-]|$)/i.test(name) ||
       /set_source|execute_code|run_code/i.test(name);
   }
 
