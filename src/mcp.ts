@@ -5,9 +5,10 @@ export class RustudioMCP {
   sessionId?: string;
   private nextId = 1;
   tools: McpTool[] = [];
-  constructor(endpoint: string) { this.endpoint = endpoint.trim().replace(/\/$/, ""); }
+  constructor(endpoint: string, private bearerToken = "") { this.endpoint = endpoint.trim().replace(/\/$/, ""); }
   private async request(payload: Rpc): Promise<any> {
     const headers: Record<string,string> = { "Content-Type":"application/json", "Accept":"application/json, text/event-stream" };
+    if (this.bearerToken.trim()) headers["Authorization"] = `Bearer ${this.bearerToken.trim()}`;
     if (this.sessionId) headers["Mcp-Session-Id"] = this.sessionId;
     const response = await fetch(this.endpoint, { method:"POST", headers, body:JSON.stringify(payload) });
     if (!response.ok) throw new Error(`Rustudio returned HTTP ${response.status}: ${response.statusText}`);
@@ -29,7 +30,7 @@ export class RustudioMCP {
   }
   async connect() {
     await this.request({jsonrpc:"2.0",id:this.nextId++,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio AI Web",version:"0.2.0"}}});
-    await fetch(this.endpoint,{method:"POST",headers:{"Content-Type":"application/json",...(this.sessionId?{"Mcp-Session-Id":this.sessionId}:{})},body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
+    await fetch(this.endpoint,{method:"POST",headers:{"Content-Type":"application/json",...(this.sessionId?{"Mcp-Session-Id":this.sessionId}:{}),...(this.bearerToken.trim()?{"Authorization":`Bearer ${this.bearerToken.trim()}`}:{})},body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
     const result = await this.request({jsonrpc:"2.0",id:this.nextId++,method:"tools/list",params:{}});
     this.tools = result.tools || [];
     return this.tools;
