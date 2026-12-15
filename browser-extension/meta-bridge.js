@@ -549,6 +549,38 @@
       const needsTools = taskNeedsRustudio(activeTask);
       if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) return;
       if (protocolRetryUsed) { setStatus(needsTools ? "Meta AI did not use Rustudio tools" : "Rustudio ready"); return; }
+
+      // If the model explicitly refuses despite a live bridge, do not get
+      // trapped in another prompt/retry loop. For a narrowly identifiable
+      // read-only tree listing, let the bridge execute the request itself.
+      // This is safe because it only reads the exact path named by the user.
+      const treeTask = activeTask.match(/(?:list|show|inspect|check|view|read|get)\\b[\\s\\S]{0,180}?\\b(game\\.[A-Za-z0-9_$.]+)\\b/i);
+      const treeTool = (window.__rustudioTools || []).find(t =>
+        t.name === "get_tree" &&
+        (t.annotations?.readOnlyHint === true || /^\\[read\\](?:\\s|$)/i.test(String(t.description || "")))
+      );
+      if (treeTask && treeTool && !executedCalls.has("get_tree:"+JSON.stringify({path:treeTask[1]}))) {
+        lastProcessed = raw;
+        protocolRetryUsed = true;
+        observerLock = true;
+        node.style.display = "none";
+        try {
+          const args = {path:treeTask[1]};
+          const schemaError = validateAgainstSchema(args, treeTool.inputSchema || {type:"object"}, "arguments");
+          if (schemaError) throw new Error("get_tree schema mismatch: " + schemaError);
+          setStatus("Rustudio reading " + treeTask[1] + "…");
+          const outcome = await executeTool({tool:"get_tree",arguments:args});
+          const resultEnvelope = {rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:"get_tree",...outcome}]}};
+          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n" + JSON.stringify(resultEnvelope) +
+            "\\nInterpret this actual Rustudio result and answer the user's original request. Do not ask the user to paste the result.");
+        } catch (e) {
+          node.style.display = "";
+          node.textContent = "Rustudio bridge could not execute the read-only tree request: " + e.message;
+          setStatus("Rustudio error");
+        } finally { observerLock = false; }
+        return;
+      }
+
       lastProcessed = raw;
       protocolRetryUsed = true;
       observerLock = true;
