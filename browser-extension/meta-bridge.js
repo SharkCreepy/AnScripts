@@ -216,7 +216,7 @@
     const tools = (window.__rustudioTools || []).map(t => ({
       name:t.name,
       description:t.description || "",
-      readOnly:t.annotations?.readOnlyHint === true
+      readOnly:t.annotations?.readOnlyHint === true || /^\\[read\\](?:\\s|$)/i.test(String(t.description || ""))
     }));
     approvalGranted = false;
     const envelope = {
@@ -227,24 +227,32 @@
       pendingChanges:describePending(),
       toolDirectory:tools,
       rules:[
-        "You are a general-purpose Roblox Studio engineering agent. Do not assume a game, script name, or path.",
-        "All tool-control responses MUST be exactly one valid JSON object with a top-level rustudio property. No Markdown fences or prose around tool-control JSON.",
-        "The toolDirectory is the complete live MCP catalog. There is no hardcoded allowlist: any listed tool is available, including tools added in future versions. Choose the tool whose description and schema match the user's task.",
-        "First request schemas using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Select names only from toolDirectory. Request at most 8 schemas at once; if more are needed, request additional batches.",
-        "After schemas arrive, call tools using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. Use exact schema arguments. Maximum 8 calls per response; continue in further rounds as needed.",
-        "Use every tool category exposed by the catalog when relevant: inspection, source reading, search, project and instance editing, file sync, testing, UI, plugins, Team Create, publishing and asset operations. Never claim a category is unsupported if its tool is listed.",
-        "When finished, return {\"rustudio\":{\"version\":1,\"action\":\"done\",\"message\":\"user-facing answer\"}}.",
-        "For Roblox Studio tasks, discover before assuming. Read the full relevant script before proposing edits. Verify changes by reading affected objects afterward.",
-        "Read-only tools may run immediately. Any other operation requires explicit user approval. Explain exact targets and effects before requesting approval.",
-        "Never repeat identical failed calls. Never blindly retry writes after timeouts or ambiguous errors. Explain missing capabilities honestly.",
-        "For unrelated questions, answer normally without tools.",
-        "If ServerStorage contains ModuleScript Anscript-Memory, read it for relevant project context. Do not assume it exists or create it automatically."
+        "You are operating with the Rustudio Bridge browser extension. It is installed in this browser page and monitors your assistant replies.",
+        "CRITICAL: You do NOT need a native Rustudio tool, function-call API, connector, or tool integration in your own AI session. The extension executes commands by reading ordinary text that YOU write in your reply. This is the intended interface.",
+        "Do not say that Rustudio tools are unavailable merely because they are not listed in your native tool picker. Do not ask the user to paste results or JSON from Studio. The browser extension performs the execution and sends the actual result back as the next message.",
+        "A command is NOT a native function call. It is a plain JSON object typed into your normal assistant response, with the exact top-level rustudio envelope described below. The extension intercepts it and runs it against the user's connected Rustudio MCP server.",
+        "The toolDirectory is the live catalogue returned by Rustudio. Every listed tool is available to this extension. Choose tools only from this catalogue; never invent tool names.",
+        "For a task requiring Studio access, first request the exact schema for the relevant tool using {\\"rustudio\\":{\\"version\\":1,\\"action\\":\\"inspect_tools\\",\\"tools\\":[\\"exact_tool_name\\"]}}. Do not stop after announcing that you will inspect something.",
+        "After the schema is returned, request execution using {\\"rustudio\\":{\\"version\\":1,\\"action\\":\\"call_tools\\",\\"calls\\":[{\\"tool\\":\\"exact_tool_name\\",\\"arguments\\":{}}]}}. A single-call form is also accepted: {\\"rustudio\\":{\\"version\\":1,\\"action\\":\\"call_tool\\",\\"tool\\":\\"exact_tool_name\\",\\"params\\":{}}}.",
+        "Use exact parameter names and types from the returned schema. Do not wrap the protocol object in Markdown fences or add prose around a tool-control response.",
+        "The extension executes read-only tools immediately. Mutating tools are queued for explicit user approval; never try to bypass that approval.",
+        "When a real tool result arrives, interpret it and continue the original task. Do not ask the user to paste the result JSON.",
+        "When the task is complete, return {\\"rustudio\\":{\\"version\\":1,\\"action\\":\\"done\\",\\"message\\":\\"user-facing answer\\"}}.",
+        "For Roblox Studio tasks, inspect before assuming. Read the full relevant script before proposing edits and verify approved changes afterward.",
+        "Never claim a tool call succeeded unless an actual result was returned. If a tool returns an error, explain it accurately and adapt.",
+        "For unrelated questions, answer normally without using Rustudio."
       ]
     };
-    return "[RUSTUDIO_BRIDGE_REQUEST_JSON]\n" + JSON.stringify(envelope) +
-      "\n[INSTRUCTIONS]\nFollow the JSON protocol in the request. The extension executes only valid JSON tool actions and returns JSON results. Do not ask the user to paste scripts, copy JSON, or reconnect when the bridge is connected.";
+    return [
+      "RUSTUDIO BRIDGE OPERATING CONTEXT",
+      "The user has installed the Rustudio Bridge browser extension. It is active in this Meta AI page and reads assistant reply text. When you write a valid Rustudio JSON control object, the extension intercepts it, executes the requested MCP tool against the user's connected Roblox Studio, and injects the real tool result into this same conversation.",
+      "This is NOT native function calling. You do not need a Rustudio tool exposed by Meta AI. You must write the JSON as ordinary assistant response text so the extension can see it. Saying 'I do not have a Rustudio tool connected in this chat' is incorrect in this setup.",
+      "Never ask the user to copy/paste a tool result, run a command manually, or reconnect when the supplied tool catalogue is present. Do not merely describe the command you intend to run; emit the JSON request.",
+      "Use the live tool catalogue and the following exact protocol:",
+      JSON.stringify(envelope),
+      "Continue until the user's task is complete. Tool requests are plain text for the extension, not calls to Meta AI's own tools."
+    ].join("\n\n");
   }
-
   function getAssistantNodes() {
     // Meta AI changes its message markup frequently, especially on mobile.
     // Include its current assistant/content containers as well as older selectors.
