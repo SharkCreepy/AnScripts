@@ -26,7 +26,7 @@ async function getSavedMcp(conversationId) {
   if (!validConversationId(conversationId)) throw new Error("Open an individual Meta AI conversation before connecting Rustudio.");
   const {rustudioMcpByConversation={}}=await browser.storage.local.get("rustudioMcpByConversation");
   const saved=rustudioMcpByConversation[conversationId];
-  if (!saved?.endpoint || !saved?.tools?.length || !saved?.sessionId) throw new Error("Rustudio is not connected in this Meta AI conversation. Tap the connection bar to connect.");
+  if (!saved?.endpoint || !saved?.tools?.length) throw new Error("Rustudio is not connected in this Meta AI conversation. Tap the connection bar to connect.");
   return {saved,rustudioMcpByConversation};
 }
 
