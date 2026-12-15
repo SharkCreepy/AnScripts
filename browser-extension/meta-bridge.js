@@ -377,7 +377,7 @@
       try {
         const directory = (window.__rustudioTools || []).map(t => ({name:t.name,description:t.description || "",readOnly:t.annotations?.readOnlyHint === true}));
         setStatus("Retrying tool hand-off…");
-        await submitPrompt(`[RUSTUDIO BRIDGE — AUTOMATIC TOOL HAND-OFF]\nThe user's request requires Roblox Studio work. Your previous answer did not issue a tool request. Rustudio is connected through this extension; its tools are not native Meta AI tools, but you can invoke them by returning the bridge's exact JSON protocol. Do not ask the user to paste scripts, copy JSON, reconnect, or run commands manually. Select the most relevant read-only discovery tool from the directory, then request its schema using exactly this shape: {"rustudio":{"inspect_tools":["exact_tool_name"]}}. Continue the original task after the schema is supplied. If the directory truly has no suitable tool, explain which capability is missing.\nOriginal user request: ${activeTask}\nAvailable tool directory: ${stringifyLimited(directory)}`);
+        await submitPrompt("[RUSTUDIO_BRIDGE_RETRY_JSON]\\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"retry_tool_handoff",task:activeTask,toolDirectory:directory}}) + "\\nYour previous answer did not issue a tool request. Do not ask the user to paste scripts, copy JSON, reconnect, or run commands manually. Select a relevant read-only tool and request its schema using exactly {\\"rustudio\\":{\\"version\\":1,\\"action\\":\\"inspect_tools\\",\\"tools\\":[\\"exact_tool_name\\"]}}. Continue the original task. If no suitable tool exists, explain the missing capability.");
       } catch (e) { setStatus("Bridge hand-off failed"); }
       finally { observerLock = false; }
       return;
