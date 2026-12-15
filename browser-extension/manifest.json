@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Rustudio AI - Meta Bridge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Connects Meta AI directly to a Rustudio MCP session.",
   "permissions": [
     "storage",
@@ -12,13 +12,20 @@
     "http://127.0.0.1/*"
   ],
   "background": {
-    "scripts": ["background.js"],
+    "scripts": [
+      "background.js"
+    ],
     "persistent": false
   },
   "content_scripts": [
     {
-      "matches": ["https://www.meta.ai/*", "https://meta.ai/*"],
-      "js": ["meta-bridge.js"],
+      "matches": [
+        "https://www.meta.ai/*",
+        "https://meta.ai/*"
+      ],
+      "js": [
+        "meta-bridge.js"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -26,7 +33,9 @@
     "gecko": {
       "id": "rustudio-meta-bridge@sharkcreepy",
       "data_collection_permissions": {
-        "required": ["websiteContent"]
+        "required": [
+          "websiteContent"
+        ]
       }
     }
   }
