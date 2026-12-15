@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Rustudio AI - Meta Bridge",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Connects Meta AI directly to a Rustudio MCP session.",
   "permissions": [
     "storage",
