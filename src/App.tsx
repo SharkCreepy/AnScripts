@@ -44,7 +44,7 @@ function App() {
       if (data.type === "META_REPLY") {
         setMetaBridgePending(null);
         const reply=String(data.text||"");
-        const match=reply.match(/```(?:lua|luau)?\\s*([\\s\\S]*?)```/i);
+        const match=reply.match(/```(?:lua|luau)?\s*([\s\S]*?)```/i);
         if (match && selectedPath) {
           setCode(match[1].trim());
           setMessages(old=>[...old,{role:"assistant",text:"Meta AI returned a code block. I've placed it in the editor as an unapproved draft. Review it before applying."},{role:"assistant",text:reply}]);
@@ -106,8 +106,8 @@ function App() {
   function sendMessage() {
     const value=prompt.trim(); if(!value)return;
     const requestId="meta-"+Date.now();
-    const scriptContext=selectedPath ? "\\n\\nSelected Roblox Luau script ("+selectedPath+"):\\n```lua\\n"+code+"\\n```" : "";
-    const fullPrompt=value+scriptContext+"\\n\\nReturn the complete corrected Luau script in a fenced code block. Preserve unrelated behavior. Do not claim to have edited Roblox directly.";
+    const scriptContext=selectedPath ? "\n\nSelected Roblox Luau script ("+selectedPath+"):\n```lua\n"+code+"\n```" : "";
+    const fullPrompt=value+scriptContext+"\n\nReturn the complete corrected Luau script in a fenced code block. Preserve unrelated behavior. Do not claim to have edited Roblox directly.";
     setMessages(old=>[...old,{role:"user",text:value},{role:"assistant",text:"Sending your request to Meta AI through the Firefox extension…"}]);
     setMetaBridgePending(requestId);
     window.postMessage({source:"RUSTUDIO_AI",type:"SEND_TO_META_AI",requestId,prompt:fullPrompt},location.origin);
