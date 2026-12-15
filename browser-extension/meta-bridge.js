@@ -549,6 +549,18 @@ Your previous answer did not issue a tool request. Do not ask the user to paste 
     if (composer) submitUserMessage(composer, composer.closest("form"), event);
   }, true);
 
+  // Fallback for mobile layouts whose send button has no accessible
+  // "send" label. Intercept the actual form submission as well, so the
+  // protocol is injected before Meta AI receives the user's message.
+  document.addEventListener("submit", event => {
+    if (bypass || busy) return;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const composer = form.querySelector('[contenteditable="true"],textarea,[role="textbox"]') || findComposer();
+    if (!composer) return;
+    submitUserMessage(composer, form, event);
+  }, true);
+
   document.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || bypass || busy) return;
     const composer = findComposer();
