@@ -23,7 +23,7 @@ function validConversationId(value) {
 }
 
 async function initializeMcp(endpoint,token) {
-  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.4"}}});
+  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.5"}}});
   const sessionId=init.sessionId;
   const headers={"Content-Type":"application/json"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
   await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
