@@ -21,7 +21,7 @@
   let lastProcessed = "";
   let toolRounds = 0;
   let observerLock = false;
-  const MAX_TOOL_ROUNDS = 6;
+  const MAX_TOOL_ROUNDS = 10;
   const MAX_RESULT_CHARS = 60000;
 
   const sendRuntime = data => browser.runtime.sendMessage(data);
@@ -125,7 +125,8 @@
     const catalog = tools.map(t => ({
       name:t.name,
       description:t.description || "",
-      inputSchema:t.inputSchema || {type:"object",properties:{}}
+      inputSchema:t.inputSchema || {type:"object",properties:{}},
+      annotations:t.annotations || {}
     }));
     approvalGranted = false;
     return userText +
@@ -147,7 +148,7 @@
       "For unrelated questions, do not call tools; answer normally. " +
       "Never claim an action succeeded unless its tool result confirms success. " +
       "Never call a mutating tool (write, set, update, create, delete, remove, publish, rename, move, or similar) unless the user has explicitly approved applying the change. " +
-      "The extension independently enforces approval for mutating tool calls. " +
+      "The extension independently enforces approval for every tool not explicitly marked read-only. " +\n      "Before asking for approval, explain each queued operation, its target, and expected effect; never claim it has already been applied. " +
       "No write approval is included in this model message. The extension executes only the exact queued calls after the user types APPROVE PENDING CHANGES. Never treat that phrase as permission for new or modified calls.\n" +
       "TOOL CATALOG JSON:\n" + JSON.stringify(catalog);
   }
