@@ -176,8 +176,10 @@
       rules:[
         "You are a general-purpose Roblox Studio engineering agent. Do not assume a game, script name, or path.",
         "All tool-control responses MUST be exactly one valid JSON object with a top-level rustudio property. No Markdown fences or prose around tool-control JSON.",
-        "First request schemas using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Select names only from toolDirectory. Request at most 8 schemas at once.",
-        "After schemas arrive, call tools using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. Use exact schema arguments. Maximum 8 calls per response.",
+        "The toolDirectory is the complete live MCP catalog. There is no hardcoded allowlist: any listed tool is available, including tools added in future versions. Choose the tool whose description and schema match the user's task.",
+        "First request schemas using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Select names only from toolDirectory. Request at most 8 schemas at once; if more are needed, request additional batches.",
+        "After schemas arrive, call tools using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. Use exact schema arguments. Maximum 8 calls per response; continue in further rounds as needed.",
+        "Use every tool category exposed by the catalog when relevant: inspection, source reading, search, project and instance editing, file sync, testing, UI, plugins, Team Create, publishing and asset operations. Never claim a category is unsupported if its tool is listed.",
         "When finished, return {\"rustudio\":{\"version\":1,\"action\":\"done\",\"message\":\"user-facing answer\"}}.",
         "For Roblox Studio tasks, discover before assuming. Read the full relevant script before proposing edits. Verify changes by reading affected objects afterward.",
         "Read-only tools may run immediately. Any other operation requires explicit user approval. Explain exact targets and effects before requesting approval.",
@@ -312,14 +314,20 @@
     if (!payload) return false;
     const action = payload.action || (payload.inspect_tools !== undefined ? "inspect_tools" : Array.isArray(payload.calls) ? "call_tools" : payload.done === true ? "done" : "");
     const requestedTools = payload.tools || payload.inspect_tools;
-    // Accept the singular call_tool format used by some Meta AI responses.
-    // Normalize it into the canonical batch format without relaxing approval.
+    // Normalize singular and batch tool-call dialects into one canonical
+    // shape. This is deliberately generic: it works for every tool in the
+    // live MCP catalog, not a hardcoded subset.
     if (action === "call_tool") {
       payload.calls = [{
-        tool: payload.tool,
-        arguments: payload.args && typeof payload.args === "object" ? payload.args :
-          (payload.arguments && typeof payload.arguments === "object" ? payload.arguments : {})
+        tool: payload.tool || payload.name,
+        arguments: payload.arguments ?? payload.args ?? payload.input ?? {}
       }];
+    } else if (Array.isArray(payload.calls)) {
+      payload.calls = payload.calls.map(call => ({
+        ...call,
+        tool: call?.tool || call?.name,
+        arguments: call?.arguments ?? call?.args ?? call?.input ?? {}
+      }));
     }
     if (action === "inspect_tools") {
       if (!Array.isArray(requestedTools) || !requestedTools.length) {
