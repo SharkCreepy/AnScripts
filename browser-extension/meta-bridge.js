@@ -411,11 +411,20 @@
     if (!nodes.length) return;
     let node = nodes[nodes.length - 1];
     let raw = (node.innerText || node.textContent || "").trim();
-    // Prefer a recent visible message containing a complete Rustudio envelope.
+    // Prefer the newest candidate that contains either a bridge envelope or
+    // an explicit tool-access refusal. Meta AI mobile often nests the actual
+    // assistant text inside a later generic container, so the final DOM node
+    // is not necessarily the assistant's complete response.
+    const refusalPattern = /\\b(no|don't|do not|cannot|can't)\\b.{0,100}\\b(tools?|get_tree|grep_scripts|searchscript|script_search)\\b.{0,100}\\b(available|connected|access|call|use)\\b/i;
+    const refusalPattern2 = /\\b(no|don't|do not|cannot|can't)\\b.{0,100}\\b(connected|available)\\b.{0,60}\\b(tools?|Rustudio)\\b/i;
     for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 80); i--) {
       const candidate = nodes[i];
       const candidateText = (candidate.innerText || candidate.textContent || "").trim();
-      if (candidateText && parseJsonReply(candidateText)) { node = candidate; raw = candidateText; break; }
+      if (candidateText && (parseJsonReply(candidateText) || refusalPattern.test(candidateText) || refusalPattern2.test(candidateText))) {
+        node = candidate;
+        raw = candidateText;
+        break;
+      }
     }
     if (!raw || raw === lastProcessed || raw.length < 10) return;
     const payload = parseJsonReply(raw);
