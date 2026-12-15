@@ -106,11 +106,11 @@
   }
 
   function sendButton(form) {
-    const root = form || document;
-    return Array.from(root.querySelectorAll('button,[role="button"]'))
+    const find = root => Array.from(root.querySelectorAll('button,[role="button"]'))
       .filter(el => el.getClientRects().length)
       .find(el => /send|submit/i.test([el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText].filter(Boolean).join(" ")) &&
         !/stop|cancel/i.test(el.innerText || ""));
+    return (form && find(form)) || find(document);
   }
 
   async function submitPrompt(value) {
