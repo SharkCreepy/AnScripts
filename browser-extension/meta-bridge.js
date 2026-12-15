@@ -127,7 +127,7 @@
     proposedSource = "";
     return userText + "\n\n[RUSTUDIO SCRIPT LOADED AUTOMATICALLY]\nPath: " + path +
       "\nName: " + activeName +
-      "\n\nAnalyze the complete source below. Preserve unrelated behavior. If asked to change it, return the COMPLETE revised script in one fenced lua code block. Do not apply anything to Studio; wait until the user explicitly says apply it.\n\nCOMPLETE ORIGINAL SOURCE:\n\`\`\`lua\n" + source + "\n\`\`\`";
+      "\n\nAnalyze the complete source below. Preserve unrelated behavior. If asked to change it, return the COMPLETE revised script in one fenced lua code block. Do not apply anything to Studio; wait until the user explicitly says apply it.\n\nCOMPLETE ORIGINAL SOURCE:\n```lua\n" + source + "\n```";
   }
   async function submitFrom(composer, form, originalEvent) {
     if (busy || bypass) return;
