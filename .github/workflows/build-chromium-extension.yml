@@ -23,6 +23,7 @@ jobs:
           cp browser-extension/manifest.chromium.json dist/rustudio-ai-chromium/manifest.json
           cp browser-extension/background.chromium.js dist/rustudio-ai-chromium/background.js
           cp browser-extension/meta-bridge.js dist/rustudio-ai-chromium/meta-bridge.js
+          sed -i '1i const browser = globalThis.browser || globalThis.chrome;' dist/rustudio-ai-chromium/meta-bridge.js
           (cd dist && zip -r rustudio-ai-chromium.zip rustudio-ai-chromium)
       - name: Validate manifest and JavaScript
         run: |
