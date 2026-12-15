@@ -194,18 +194,37 @@
   }
 
   function parseJsonReply(raw) {
-    let candidate = raw.trim().replace(/^\`\`\`(?:json)?\s*/i,"").replace(/\s*\`\`\`$/,"").trim();
-    if (!candidate.startsWith("{")) {
-      const start = candidate.indexOf('{"rustudio"');
-      if (start < 0) return null;
-      candidate = candidate.slice(start);
+    // Meta AI sometimes wraps the protocol object in prose or Markdown.
+    // Extract the first balanced JSON object containing a top-level rustudio key.
+    const source = String(raw || "").trim();
+    const starts = [];
+    const marker = source.indexOf('"rustudio"');
+    if (marker < 0) return null;
+    let start = source.lastIndexOf("{", marker);
+    while (start >= 0) {
+      let depth = 0, inString = false, escaped = false, end = -1;
+      for (let i = start; i < source.length; i++) {
+        const ch = source[i];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (ch === "\\\\") escaped = true;
+          else if (ch === '"') inString = false;
+          continue;
+        }
+        if (ch === '"') inString = true;
+        else if (ch === "{") depth++;
+        else if (ch === "}" && --depth === 0) { end = i + 1; break; }
+      }
+      if (end > start) {
+        try {
+          const parsed = JSON.parse(source.slice(start, end));
+          if (parsed && parsed.rustudio && typeof parsed.rustudio === "object") return parsed.rustudio;
+        } catch (_) {}
+      }
+      starts.push(start);
+      start = source.lastIndexOf("{", start - 1);
     }
-    const end = candidate.lastIndexOf("}");
-    if (end < 0) return null;
-    try {
-      const parsed = JSON.parse(candidate.slice(0,end + 1));
-      return parsed && parsed.rustudio ? parsed.rustudio : null;
-    } catch (_) { return null; }
+    return null;
   }
 
   function stringifyLimited(value) {
