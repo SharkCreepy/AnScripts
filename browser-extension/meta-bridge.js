@@ -243,8 +243,8 @@
     // tools approval-gated.
     if (toolInfo?.annotations?.readOnlyHint === true) return false;
     const description = String(toolInfo?.description || "").trim();
-    if (/^\\[read\\](?:\\s|$)/i.test(description)) return false;
-    if (/^\\[edit\\](?:\\s|$)/i.test(description)) return true;
+    if (/^\[read\](?:\s|$)/i.test(description)) return false;
+    if (/^\[edit\](?:\s|$)/i.test(description)) return true;
     return true;
   }
 
@@ -384,12 +384,25 @@
     return studioTerms && actionTerms;
   }
 
-  async function inspectLatestAssistant() {
+  let assistantInspectTimer = null;
+  function inspectLatestAssistant() {
+    // Wait for Meta AI streaming to settle before parsing its JSON response.
+    if (assistantInspectTimer) clearTimeout(assistantInspectTimer);
+    assistantInspectTimer = setTimeout(() => { assistantInspectTimer = null; inspectLatestAssistantNow(); }, 1200);
+  }
+
+  async function inspectLatestAssistantNow() {
     if (observerLock || busy) return;
     const nodes = getAssistantNodes();
     if (!nodes.length) return;
-    const node = nodes[nodes.length - 1];
-    const raw = (node.innerText || node.textContent || "").trim();
+    let node = nodes[nodes.length - 1];
+    let raw = (node.innerText || node.textContent || "").trim();
+    // Prefer a recent visible message containing a complete Rustudio envelope.
+    for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 16); i--) {
+      const candidate = nodes[i];
+      const candidateText = (candidate.innerText || candidate.textContent || "").trim();
+      if (candidateText && parseJsonReply(candidateText)) { node = candidate; raw = candidateText; break; }
+    }
     if (!raw || raw === lastProcessed || raw.length < 10) return;
     const payload = parseJsonReply(raw);
     if (!payload) {
@@ -521,7 +534,6 @@ Your previous answer did not issue a tool request. Do not ask the user to paste 
   }, true);
 
   new MutationObserver(() => {
-    mount();
     inspectLatestAssistant();
   }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 
