@@ -11,24 +11,41 @@
     "https://sharkcreepy.github.io/*"
   ],
   "background": {
-    "scripts": ["background.js"],
+    "scripts": [
+      "background.js"
+    ],
     "persistent": false
   },
   "content_scripts": [
     {
-      "matches": ["https://sharkcreepy.github.io/AnScripts/*"],
-      "js": ["rustudio-bridge.js"],
+      "matches": [
+        "https://sharkcreepy.github.io/AnScripts/*"
+      ],
+      "js": [
+        "rustudio-bridge.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://www.meta.ai/*", "https://meta.ai/*"],
-      "js": ["meta-bridge.js"],
+      "matches": [
+        "https://www.meta.ai/*",
+        "https://meta.ai/*"
+      ],
+      "js": [
+        "meta-bridge.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "rustudio-meta-bridge@sharkcreepy"
+      "id": "rustudio-meta-bridge@sharkcreepy",
+      "data_collection_permissions": {
+        "required": [
+          "personalCommunications",
+          "websiteContent"
+        ]
+      }
     }
   }
 }
