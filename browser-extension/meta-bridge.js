@@ -203,14 +203,26 @@
       '[class*="prose"]','[role="article"]','pre','code',
       'main [dir="auto"]','[role="main"] [dir="auto"]','[dir="auto"]'
     ];
-    return Array.from(new Set(selectors.flatMap(s => {
+    const candidates = Array.from(new Set(selectors.flatMap(s => {
       try { return Array.from(document.querySelectorAll(s)); } catch (_) { return []; }
     }))).filter(el => {
-      if (!el.getClientRects().length || status.contains(el) || el.closest("#rustudio-chat-status")) return false;
+      // Do not require getClientRects(): Meta AI/Quetta can expose streamed
+      // response nodes before layout has assigned their final rectangles.
+      if (!el.isConnected || status.contains(el) || el.closest("#rustudio-chat-status, #rustudio-chat-panel")) return false;
       if (el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) return false;
       const text = (el.innerText || el.textContent || "").trim();
       return text.length >= 10 && text.length <= 50000;
     });
+    // The selector groups above are not in DOM order. Sort them so the
+    // newest assistant response is examined last, rather than whichever
+    // selector happened to be appended last.
+    candidates.sort((a,b) => {
+      if (a === b) return 0;
+      const relation = a.compareDocumentPosition(b);
+      return relation & Node.DOCUMENT_POSITION_FOLLOWING ? -1 :
+        relation & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
+    });
+    return candidates;
   }
 
   function parseJsonReply(raw) {
