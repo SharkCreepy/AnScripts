@@ -6,8 +6,9 @@ on:
     branches:
       - main
     paths:
-      - 'browser-extension/**'
-      - '.github/workflows/sign-firefox-extension.yml'
+      - 'browser-extension/manifest.json'
+      - 'browser-extension/background.js'
+      - 'browser-extension/meta-bridge.js'
 
 # Serialize submissions so concurrent commits cannot hit Mozilla's signing API together.
 concurrency:
