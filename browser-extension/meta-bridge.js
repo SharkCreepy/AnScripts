@@ -377,7 +377,9 @@
       try {
         const directory = (window.__rustudioTools || []).map(t => ({name:t.name,description:t.description || "",readOnly:t.annotations?.readOnlyHint === true}));
         setStatus("Retrying tool hand-off…");
-        await submitPrompt("[RUSTUDIO_BRIDGE_RETRY_JSON]\\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"retry_tool_handoff",task:activeTask,toolDirectory:directory}}) + "\\nYour previous answer did not issue a tool request. Do not ask the user to paste scripts, copy JSON, reconnect, or run commands manually. Select a relevant read-only tool and request its schema using exactly {\\"rustudio\\":{\\"version\\":1,\\"action\\":\\"inspect_tools\\",\\"tools\\":[\\"exact_tool_name\\"]}}. Continue the original task. If no suitable tool exists, explain the missing capability.");
+        await submitPrompt(`[RUSTUDIO_BRIDGE_RETRY_JSON]
+${JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"retry_tool_handoff",task:activeTask,toolDirectory:directory}})}
+Your previous answer did not issue a tool request. Do not ask the user to paste scripts, copy JSON, reconnect, or run commands manually. Select a relevant read-only tool and request its schema using exactly {"rustudio":{"version":1,"action":"inspect_tools","tools":["exact_tool_name"]}}. Continue the original task. If no suitable tool exists, explain the missing capability.`);
       } catch (e) { setStatus("Bridge hand-off failed"); }
       finally { observerLock = false; }
       return;
