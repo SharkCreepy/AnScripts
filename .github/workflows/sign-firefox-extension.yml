@@ -9,6 +9,11 @@ on:
       - 'browser-extension/**'
       - '.github/workflows/sign-firefox-extension.yml'
 
+# Serialize submissions so concurrent commits cannot hit Mozilla's signing API together.
+concurrency:
+  group: firefox-unlisted-signing
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -22,7 +27,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install web-ext
         run: npm install --global web-ext
@@ -30,19 +35,47 @@ jobs:
       - name: Validate extension
         run: web-ext lint --source-dir browser-extension
 
-      - name: Request unlisted Mozilla signing
+      - name: Request unlisted Mozilla signing (retry throttling)
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        shell: bash
         run: |
+          set -euo pipefail
           test -n "$AMO_JWT_ISSUER"
           test -n "$AMO_JWT_SECRET"
-          web-ext sign \
-            --source-dir browser-extension \
-            --artifacts-dir web-ext-artifacts \
-            --channel unlisted \
-            --api-key "$AMO_JWT_ISSUER" \
-            --api-secret "$AMO_JWT_SECRET"
+
+          for attempt in 1 2 3 4 5; do
+            echo "Mozilla signing attempt $attempt of 5"
+            set +e
+            output=$(web-ext sign \
+              --source-dir browser-extension \
+              --artifacts-dir web-ext-artifacts \
+              --channel unlisted \
+              --api-key "$AMO_JWT_ISSUER" \
+              --api-secret "$AMO_JWT_SECRET" 2>&1)
+            status=$?
+            set -e
+            printf '%s\\n' "$output"
+
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+
+            if ! printf '%s' "$output" | grep -Eiq 'throttled|available in [0-9]+ seconds|rate.?limit|HTTP 429'; then
+              echo "Signing failed for a non-throttling reason; not retrying."
+              exit "$status"
+            fi
+
+            if [ "$attempt" -eq 5 ]; then
+              echo "Mozilla continued throttling after 5 attempts."
+              exit "$status"
+            fi
+
+            delay=$((35 * attempt))
+            echo "Mozilla rate-limited this request. Waiting ${delay}s before retry."
+            sleep "$delay"
+          done
 
       - name: Upload signed XPI
         uses: actions/upload-artifact@v4
