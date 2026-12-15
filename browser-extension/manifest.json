@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Rustudio AI - Meta Bridge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Connects the Rustudio AI website to an open Meta AI tab.",
   "permissions": [
     "tabs",
@@ -11,29 +11,18 @@
     "https://sharkcreepy.github.io/*"
   ],
   "background": {
-    "scripts": [
-      "background.js"
-    ],
+    "scripts": ["background.js"],
     "persistent": false
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://sharkcreepy.github.io/AnScripts/*"
-      ],
-      "js": [
-        "rustudio-bridge.js"
-      ],
+      "matches": ["https://sharkcreepy.github.io/AnScripts/*"],
+      "js": ["rustudio-bridge.js"],
       "run_at": "document_idle"
     },
     {
-      "matches": [
-        "https://www.meta.ai/*",
-        "https://meta.ai/*"
-      ],
-      "js": [
-        "meta-bridge.js"
-      ],
+      "matches": ["https://www.meta.ai/*", "https://meta.ai/*"],
+      "js": ["meta-bridge.js"],
       "run_at": "document_idle"
     }
   ],
@@ -41,10 +30,7 @@
     "gecko": {
       "id": "rustudio-meta-bridge@sharkcreepy",
       "data_collection_permissions": {
-        "required": [
-          "personalCommunications",
-          "websiteContent"
-        ]
+        "required": ["personalCommunications", "websiteContent"]
       }
     }
   }
