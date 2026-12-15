@@ -14,7 +14,8 @@
   let busy = false;
   let bypass = false;
   let approvalGranted = false;
-  let lastProcessed = "";\n  let toolRounds = 0;
+  let lastProcessed = "";
+  let toolRounds = 0;
   let observerLock = false;
   const MAX_TOOL_ROUNDS = 6;
   const MAX_RESULT_CHARS = 60000;
@@ -178,7 +179,10 @@
     if (!call || typeof call.tool !== "string" || !call.arguments || typeof call.arguments !== "object" || Array.isArray(call.arguments))
       return {ok:false,error:"Malformed tool call. Expected tool and arguments object."};
     const tools = window.__rustudioTools || [];
-    const toolInfo = tools.find(t => t.name === call.tool);\n    if (!toolInfo) return {ok:false,error:"Tool is not available: " + call.tool};\n    const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");\n    if (schemaError) return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
+    const toolInfo = tools.find(t => t.name === call.tool);
+    if (!toolInfo) return {ok:false,error:"Tool is not available: " + call.tool};
+    const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");
+    if (schemaError) return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
     if (isMutatingTool(call.tool) && !approvalGranted)
       return {ok:false,approval_required:true,error:"Blocked: user approval is required before changing Roblox Studio."};
     if (isMutatingTool(call.tool)) approvalGranted = false;
@@ -205,7 +209,8 @@
     for (const call of payload.calls.slice(0,8)) {
       results.push({tool:call && call.tool || "unknown",...(await executeTool(call))});
     }
-    toolRounds += 1;\n    if (toolRounds >= MAX_TOOL_ROUNDS) {
+    toolRounds += 1;
+    if (toolRounds >= MAX_TOOL_ROUNDS) {
       await submitPrompt("[RUSTUDIO TOOL RESULTS]\n" + stringifyLimited(results) +
         "\nStop tool use now. Explain what you found and any remaining limitation in normal language.");
       return true;
