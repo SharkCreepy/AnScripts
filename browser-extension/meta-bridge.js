@@ -277,7 +277,13 @@
     const tools = window.__rustudioTools || [];
     const toolInfo = tools.find(t => t.name === call.tool);
     if (!toolInfo) return {ok:false,error:"Tool is not available: " + call.tool};
-    if (!inspectedToolSchemas.has(call.tool)) return {ok:false,error:"Schema not inspected for " + call.tool + ". First request it with rustudio.inspect_tools."};
+    if (!inspectedToolSchemas.has(call.tool)) {
+      // Compatibility: some models issue a single call_tool request instead
+      // of the inspect_tools -> call_tools sequence. The MCP tools/list
+      // catalog already carries the input schema, so validate it here.
+      if (toolInfo.inputSchema && typeof toolInfo.inputSchema === "object") inspectedToolSchemas.add(call.tool);
+      else return {ok:false,error:"Schema unavailable for " + call.tool + ". Request it with rustudio.inspect_tools first."};
+    }
     const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");
     if (schemaError) return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
     const callKey=call.tool+":"+JSON.stringify(call.arguments);
@@ -299,6 +305,15 @@
     if (!payload) return false;
     const action = payload.action || (payload.inspect_tools !== undefined ? "inspect_tools" : Array.isArray(payload.calls) ? "call_tools" : payload.done === true ? "done" : "");
     const requestedTools = payload.tools || payload.inspect_tools;
+    // Accept the singular call_tool format used by some Meta AI responses.
+    // Normalize it into the canonical batch format without relaxing approval.
+    if (action === "call_tool") {
+      payload.calls = [{
+        tool: payload.tool,
+        arguments: payload.args && typeof payload.args === "object" ? payload.args :
+          (payload.arguments && typeof payload.arguments === "object" ? payload.arguments : {})
+      }];
+    }
     if (action === "inspect_tools") {
       if (!Array.isArray(requestedTools) || !requestedTools.length) {
         await submitPrompt("[RUSTUDIO PROTOCOL ERROR] inspect_tools must be a non-empty array of exact tool names from the tool directory. Request valid schemas and continue.");
@@ -328,7 +343,7 @@
       setStatus(pendingMutations.length ? "Changes awaiting approval" : "Rustudio connected · this chat");
       return true;
     }
-    if (action !== "call_tools" && !Array.isArray(payload.calls)) return false;
+    if (action !== "call_tools" && action !== "call_tool" && !Array.isArray(payload.calls)) return false;
     if (!Array.isArray(payload.calls) || !payload.calls.length) return false;
     node.style.display = "none";
     setStatus("Rustudio running tools…");
