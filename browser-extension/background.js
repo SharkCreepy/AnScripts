@@ -5,7 +5,7 @@ async function rpc(endpoint, token, payload, sessionId) {
   if (token) headers.Authorization = "Bearer " + token;
   if (sessionId) headers["Mcp-Session-Id"] = sessionId;
   const response = await fetch(endpoint,{method:"POST",headers,body:JSON.stringify(payload)});
-  if (!response.ok) throw new Error("Rustudio MCP returned HTTP " + response.status);
+  if (!response.ok) { const error = new Error("Rustudio MCP returned HTTP " + response.status); error.status = response.status; throw error; }
   const sid = response.headers.get("Mcp-Session-Id") || sessionId || null;
   const body = await response.text();
   if (!body) return {result:{},sessionId:sid};
@@ -27,7 +27,18 @@ async function getSavedMcp() {
 async function callMcpTool(name,args) {
   const saved=await getSavedMcp();
   if (!saved.tools.some(tool=>tool.name===name)) throw new Error("Rustudio MCP does not expose the "+name+" tool.");
-  const response=await rpc(saved.endpoint,saved.token,{jsonrpc:"2.0",id:++mcpRequestId,method:"tools/call",params:{name,arguments:args||{}}},saved.sessionId);
+  const meta=saved.tools.find(tool=>tool.name===name);
+  const readOnly=meta?.annotations?.readOnlyHint===true || /^(get|list|search|find|read|fetch|inspect|query|describe|discover|tree|lookup)[_-]/i.test(name);
+  const request=()=>rpc(saved.endpoint,saved.token,{jsonrpc:"2.0",id:++mcpRequestId,method:"tools/call",params:{name,arguments:args||{}}},saved.sessionId);
+  let response;
+  for(let attempt=0;;attempt++){
+    try { response=await request(); break; }
+    catch(error) {
+      const transient=error instanceof TypeError || error.status===408 || error.status===429 || (error.status>=500 && error.status<=599);
+      if(!readOnly || !transient || attempt>=2) throw error;
+      await new Promise(resolve=>setTimeout(resolve,400*Math.pow(2,attempt)));
+    }
+  }
   if (response.sessionId && response.sessionId!==saved.sessionId) {
     saved.sessionId=response.sessionId;
     await browser.storage.local.set({rustudioMcp:saved});
@@ -47,7 +58,7 @@ async function connectRustudio(endpoint,token) {
   const listed=await rpc(endpoint,token,{jsonrpc:"2.0",id:2,method:"tools/list",params:{}},sessionId);
   const tools=listed.result.tools||[];
   if(!tools.length)throw new Error("Connected, but Rustudio returned no MCP tools.");
-  await browser.storage.local.set({rustudioMcp:{endpoint,token,sessionId:listed.sessionId,tools:tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}}})),connectedAt:Date.now()}});
+  await browser.storage.local.set({rustudioMcp:{endpoint,token,sessionId:listed.sessionId,tools:tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}},annotations:t.annotations||{}})),connectedAt:Date.now()}});
   return {connected:true,toolCount:tools.length,tools:tools.map(t=>t.name)};
 }
 
