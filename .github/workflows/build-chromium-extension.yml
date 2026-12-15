@@ -1,4 +1,5 @@
 name: Build Chromium extension
+# Rebuild the Quetta package whenever the bridge content script changes.
 
 on:
   workflow_dispatch:
