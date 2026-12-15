@@ -34,6 +34,7 @@
     return match ? match[1] : null;
   }
   function resetConversationState() {
+    stopResponseObserver();
     pendingMutations=[]; recentUserMessages=[]; activeTask=""; executedCalls.clear();
     inspectedToolSchemas=new Set(); lastProcessed=""; toolRounds=0; protocolRetryUsed=false; busy=false;
   }
@@ -366,6 +367,7 @@
     }
     if (action === "done" || payload.done === true) {
       const message = typeof payload.message === "string" ? payload.message : "Rustudio task completed.";
+      stopResponseObserver();
       node.textContent = message;
       node.style.display = "";
       lastProcessed = "";
@@ -399,6 +401,32 @@
   }
 
   let assistantInspectTimer = null;
+  let responseObserver = null;
+  let observerScheduleTimer = null;
+
+  function stopResponseObserver() {
+    if (responseObserver) responseObserver.disconnect();
+    responseObserver = null;
+    if (observerScheduleTimer) clearTimeout(observerScheduleTimer);
+    observerScheduleTimer = null;
+    if (assistantInspectTimer) clearTimeout(assistantInspectTimer);
+    assistantInspectTimer = null;
+  }
+
+  function startResponseObserver() {
+    if (responseObserver) return;
+    const chatRoot = document.querySelector("main") || document.querySelector('[role="main"]');
+    if (!chatRoot) return;
+    responseObserver = new MutationObserver(() => {
+      if (!activeTask || observerScheduleTimer) return;
+      observerScheduleTimer = setTimeout(() => {
+        observerScheduleTimer = null;
+        if (activeTask) inspectLatestAssistant();
+      }, 1000);
+    });
+    responseObserver.observe(chatRoot, {childList:true, subtree:true, characterData:true});
+  }
+
   function inspectLatestAssistant() {
     // Wait for Meta AI streaming to settle before parsing its JSON response.
     if (assistantInspectTimer) clearTimeout(assistantInspectTimer);
@@ -498,6 +526,7 @@ Your previous answer did not issue a tool request. Do not ask the user to paste 
     setStatus("Preparing Rustudio tools…");
     try {
       const enriched = protocolPrompt(userText);
+      startResponseObserver();
       writeComposer(composer, enriched);
       bypass = true;
       const button = sendButton(form);
@@ -568,12 +597,8 @@ Your previous answer did not issue a tool request. Do not ask the user to paste 
       submitUserMessage(composer, composer.closest("form"), event);
   }, true);
 
-  // Observe chat updates without rebuilding the UI. Mobile Meta AI may render
-  // the assistant response in several nested/streaming containers.
-  const chatRoot = document.querySelector("main") || document.body || document.documentElement;
-  new MutationObserver(() => {
-    inspectLatestAssistant();
-  }).observe(chatRoot,{childList:true,subtree:true,characterData:true});
+  // Response observation starts only after the user submits a Rustudio task.
+  // The extension does not continuously scan Meta AI while merely enabled.
 
   mount();
   status.addEventListener("click",toggleConnectPanel);
