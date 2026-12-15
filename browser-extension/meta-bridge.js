@@ -14,7 +14,7 @@
   let busy = false;
   let bypass = false;
   let approvalGranted = false;
-  let lastProcessed = "";
+  let lastProcessed = "";\n  let toolRounds = 0;
   let observerLock = false;
   const MAX_TOOL_ROUNDS = 6;
   const MAX_RESULT_CHARS = 60000;
@@ -173,7 +173,7 @@
     for (const call of payload.calls.slice(0,8)) {
       results.push({tool:call && call.tool || "unknown",...(await executeTool(call))});
     }
-    if (round >= MAX_TOOL_ROUNDS) {
+    toolRounds += 1;\n    if (toolRounds >= MAX_TOOL_ROUNDS) {
       await submitPrompt("[RUSTUDIO TOOL RESULTS]\n" + stringifyLimited(results) +
         "\nStop tool use now. Explain what you found and any remaining limitation in normal language.");
       return true;
@@ -194,7 +194,7 @@
     if (!payload) return;
     lastProcessed = raw;
     observerLock = true;
-    try { await processProtocolReply(node, raw, 0); }
+    try { await processProtocolReply(node, raw, toolRounds); }
     catch (e) { node.style.display = ""; node.textContent = "Rustudio bridge error: " + e.message; setStatus("Rustudio error"); }
     finally { observerLock = false; }
   }
