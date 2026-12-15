@@ -74,6 +74,8 @@
   function scriptQuery(text) {
     const named = text.match(/\b(?:script|module|localscript)\s+(?:named|called)\s+["']?([^"'\n.!?]+)["']?/i);
     if (named) return named[1].trim();
+    const direct = text.match(/(?:search|find|open|read|load|edit|fix|change|update|modify)(?:\\s+for)?(?:\\s+my)?\\s+(.+?)\\s+script\\b/i);
+    if (direct) return direct[1].replace(/\\b(the|a|an)\\b/gi, "").trim();
     return "";
   }
   function asksForScript(text) {
