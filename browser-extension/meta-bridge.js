@@ -415,7 +415,7 @@
     // an explicit tool-access refusal. Meta AI mobile often nests the actual
     // assistant text inside a later generic container, so the final DOM node
     // is not necessarily the assistant's complete response.
-    const refusalPattern = /\b(no|don't|do not|cannot|can't)\b.{0,140}\b(Rustudio\s+)?(bridge\s+)?tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,120}\b(available|connected|access|call|use|run|execute|in this chat)\b/i;
+    const refusalPattern = /\b(no|don't|do not|cannot|can't)\b.{0,160}\b((Rustudio\s+)?(bridge\s+)?tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,120}\b(available|connected|access|call|use|run|execute|in this chat)\b/i;
     const refusalPattern2 = /\b(no|don't|do not|cannot|can't)\b.{0,140}\b(have|see|access|run|execute|connected|available)\b.{0,80}\b(Rustudio\s+)?(bridge\s+)?tools?\b/i;
     for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 80); i--) {
       const candidate = nodes[i];
