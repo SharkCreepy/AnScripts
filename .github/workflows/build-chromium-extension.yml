@@ -1,0 +1,38 @@
+name: Build Chromium extension
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "browser-extension/**"
+      - ".github/workflows/build-chromium-extension.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Assemble Chromium extension
+        run: |
+          mkdir -p dist/rustudio-ai-chromium
+          cp browser-extension/manifest.chromium.json dist/rustudio-ai-chromium/manifest.json
+          cp browser-extension/background.chromium.js dist/rustudio-ai-chromium/background.js
+          cp browser-extension/meta-bridge.js dist/rustudio-ai-chromium/meta-bridge.js
+          (cd dist && zip -r rustudio-ai-chromium.zip rustudio-ai-chromium)
+      - name: Validate manifest and JavaScript
+        run: |
+          node -e "const m=require('./dist/rustudio-ai-chromium/manifest.json'); if(m.manifest_version!==3 || !m.background.service_worker) process.exit(1)"
+          node --check dist/rustudio-ai-chromium/background.js
+          node --check dist/rustudio-ai-chromium/meta-bridge.js
+      - name: Upload Quetta-compatible package
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustudio-ai-chromium
+          path: dist/rustudio-ai-chromium.zip
+          if-no-files-found: error
+          retention-days: 30
