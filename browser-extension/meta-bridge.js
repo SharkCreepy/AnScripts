@@ -1,65 +1,194 @@
 (() => {
-  if(window.__rustudioMetaPanelInstalled)return;
-  window.__rustudioMetaPanelInstalled=true;
-  const style=document.createElement("style");
-  style.textContent=`
-    #rustudio-mcp-panel{font:13px/1.4 system-ui,-apple-system,sans-serif;color:var(--primary-text,#222);background:var(--surface-background,#f7f7f7);border:1px solid var(--web-wash,#d8d8d8);border-radius:14px;padding:11px;margin:8px 0;max-width:100%;box-sizing:border-box}
-    #rustudio-mcp-panel *{box-sizing:border-box}#rustudio-mcp-panel .rm-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    #rustudio-mcp-panel .rm-title{font-weight:700;flex:1}#rustudio-mcp-panel .rm-status{font-size:12px;display:flex;align-items:center;gap:6px;color:#b45309}
-    #rustudio-mcp-panel .rm-dot{width:8px;height:8px;border-radius:50%;background:#d97706}#rustudio-mcp-panel[data-connected="true"] .rm-status{color:#15803d}#rustudio-mcp-panel[data-connected="true"] .rm-dot{background:#16a34a}
-    #rustudio-mcp-panel input,#rustudio-mcp-panel textarea,#rustudio-mcp-panel select{width:100%;min-width:0;margin-top:7px;padding:9px;border:1px solid #9995;border-radius:9px;background:transparent;color:inherit;font:inherit}
-    #rustudio-mcp-panel textarea{resize:vertical;min-height:75px}#rustudio-mcp-panel button{border:0;border-radius:9px;padding:9px 12px;font:600 13px system-ui;cursor:pointer}
-    #rustudio-mcp-panel button:disabled{opacity:.5}#rustudio-mcp-panel .rm-primary{background:#242424;color:#fff}#rustudio-mcp-panel .rm-secondary{background:transparent;color:inherit;border:1px solid #9998}
-    #rustudio-mcp-panel .rm-fields[hidden],#rustudio-mcp-panel .rm-work[hidden],#rustudio-mcp-panel .rm-connected-view[hidden],#rustudio-mcp-panel .rm-error[hidden]{display:none}
-    #rustudio-mcp-panel .rm-help{font-size:11px;opacity:.7;margin:6px 0}#rustudio-mcp-panel .rm-error{color:#dc2626;font-size:12px;margin-top:7px;overflow-wrap:anywhere}
-    #rustudio-mcp-panel .rm-note{font-size:12px;opacity:.8;margin:6px 0}#rustudio-mcp-panel .rm-label{display:block;font-weight:600;margin-top:9px}
-  `;
+  if (window.__rustudioMetaChatInstalled) return;
+  window.__rustudioMetaChatInstalled = true;
+  const style = document.createElement("style");
+  style.textContent = "#rustudio-chat-status{display:inline-flex;align-items:center;gap:6px;font:11px system-ui;padding:4px 8px;margin:0 0 6px 2px;border:1px solid #8885;border-radius:20px;opacity:.8;background:var(--surface-background,transparent);color:var(--primary-text,inherit)}#rustudio-chat-status i{width:7px;height:7px;border-radius:50%;background:#d97706}#rustudio-chat-status[data-on=true] i{background:#16a34a}";
   document.documentElement.appendChild(style);
-  const panel=document.createElement("section");panel.id="rustudio-mcp-panel";
-  panel.innerHTML=`
-    <div class="rm-row"><div class="rm-title">Rustudio MCP</div><div class="rm-status"><span class="rm-dot"></span><span class="rm-status-text">Disconnected</span></div></div>
-    <div class="rm-fields">
-      <input class="rm-endpoint" type="url" placeholder="Rustudio MCP URL" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <input class="rm-token" type="password" placeholder="Bearer token (if required)" autocomplete="off">
-      <div class="rm-row" style="margin-top:8px"><button class="rm-primary rm-start" type="button">Start connection</button></div>
-      <p class="rm-help">MCP credentials stay in Firefox extension storage on this device.</p>
-    </div>
-    <div class="rm-connected-view" hidden><div class="rm-note rm-connected-note"></div><div class="rm-row"><button class="rm-secondary rm-disconnect" type="button">Disconnect</button></div></div>
-    <div class="rm-work" hidden>
-      <div class="rm-label">Find a script in Studio</div>
-      <div class="rm-row"><input class="rm-search" placeholder="Search script names (e.g. Script, Goalkeeper)"><button class="rm-primary rm-search-btn">Search</button></div>
-      <select class="rm-results" size="4" aria-label="Script results"><option>Search to list scripts</option></select>
-      <div class="rm-row"><button class="rm-secondary rm-load" type="button">Read selected script</button></div>
-      <div class="rm-note rm-selected">No script loaded.</div>
-      <label class="rm-label">Original source</label><textarea class="rm-original" readonly placeholder="Selected script source appears here"></textarea>
-      <label class="rm-label">Your instruction</label><textarea class="rm-instruction" placeholder="Describe exactly what you want changed"></textarea>
-      <div class="rm-row"><button class="rm-primary rm-send" type="button">Send script to Meta AI</button></div>
-      <label class="rm-label">Proposed complete script (review before applying)</label><textarea class="rm-draft" placeholder="Meta AI's response will appear here. Review and edit it before applying."></textarea>
-      <div class="rm-row"><button class="rm-primary rm-apply" type="button">Apply reviewed script to Studio</button><button class="rm-secondary rm-clear" type="button">Clear draft</button></div>
-      <p class="rm-help">Nothing is written to Studio until you press Apply. Applying replaces the entire script source.</p>
-    </div>
-    <div class="rm-error" hidden></div>`;
-  const $=s=>panel.querySelector(s), statusText=$(".rm-status-text"), fields=$(".rm-fields"), connected=$(".rm-connected-view"), work=$(".rm-work"), errorBox=$(".rm-error");
-  let selectedPath=null, selectedName=null, originalSource="", busy=false;
-  function showError(message){errorBox.textContent=message;errorBox.hidden=false}
-  function clearError(){errorBox.hidden=true;errorBox.textContent=""}
-  function setStatus(on,count){panel.dataset.connected=on?"true":"false";statusText.textContent=on?"Connected":"Disconnected";fields.hidden=on;connected.hidden=!on;work.hidden=!on;$(".rm-connected-note").textContent=on?"Rustudio MCP is responding · "+count+" tools available.":"";if(!on){selectedPath=null;selectedName=null;originalSource="";$(".rm-selected").textContent="No script loaded."}}
-  async function tool(name,args){const result=await browser.runtime.sendMessage({type:"RUSTUDIO_MCP_TOOL",name,args});if(!result?.ok)throw new Error(result?.error||"MCP tool failed");return result.result}
-  function sourceText(data){let value=(data?.content||[]).filter(x=>x.type==="text").map(x=>x.text).join("\n");value=value.replace(/^-- [^\n]+ \(\d+ lines?\)\n/,"");return value.split("\n").map(line=>line.replace(/^\s*\d+\t/,"")).join("\n")}
-  async function checkSaved(){try{const result=await browser.runtime.sendMessage({type:"RUSTUDIO_MCP_STATUS"});setStatus(!!result?.connected,result?.toolCount||0)}catch(_){setStatus(false,0)}}
-  $(".rm-start").addEventListener("click",async()=>{const endpoint=$(".rm-endpoint").value.trim(),token=$(".rm-token").value.trim();if(!endpoint){showError("Enter your Rustudio MCP URL first.");return}const button=$(".rm-start");button.disabled=true;button.textContent="Connecting…";clearError();try{const r=await browser.runtime.sendMessage({type:"RUSTUDIO_MCP_CONNECT",endpoint,token});if(!r?.ok)throw new Error(r?.error||"Connection failed");setStatus(true,r.toolCount)}catch(e){setStatus(false,0);showError(e.message)}finally{button.disabled=false;button.textContent="Start connection"}});
-  $(".rm-disconnect").addEventListener("click",async()=>{await browser.runtime.sendMessage({type:"RUSTUDIO_MCP_DISCONNECT"});setStatus(false,0)});
-  async function searchScripts(){clearError();const button=$(".rm-search-btn"),query=$(".rm-search").value.trim();button.disabled=true;button.textContent="Searching…";try{const args={path:"game",class:"LuaSourceContainer",limit:200};if(query)args.name=query;const data=await tool("get_tree",args);const items=data?.content?.filter(x=>x.type==="text").map(x=>x.text).join("\n");let parsed=data;if(items){try{parsed=JSON.parse(items)}catch(_){parsed={raw:items}}}const scripts=parsed?.items||parsed?.instances||parsed?.results||[];const select=$(".rm-results");select.innerHTML="";if(!scripts.length){const option=document.createElement("option");option.textContent="No scripts found (or response format unsupported)";select.appendChild(option);if(items)showError(items.slice(0,1200));return}for(const script of scripts){const option=document.createElement("option");option.value=script.path||script.fullName||script.id||"";option.textContent=(script.name||option.value)+" — "+(script.className||script.class||"Script");select.appendChild(option)}select.dataset.paths=JSON.stringify(scripts.map(s=>({path:s.path||s.fullName||s.id,name:s.name||s.path||"Script"})))}catch(e){showError(e.message)}finally{button.disabled=false;button.textContent="Search"}}
-  $(".rm-search-btn").addEventListener("click",searchScripts);
-  $(".rm-search").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchScripts()}});
-  $(".rm-load").addEventListener("click",async()=>{clearError();const path=$(".rm-results").value;if(!path){showError("Search and select a script first.");return}const button=$(".rm-load");button.disabled=true;button.textContent="Reading…";try{const data=await tool("get_source",{path});const text=sourceText(data);if(data?.isError)throw new Error(text||"Could not read source");originalSource=text||JSON.stringify(data);selectedPath=path;selectedName=$(".rm-results").selectedOptions[0]?.textContent||path;$(".rm-original").value=originalSource;$(".rm-selected").textContent="Loaded: "+selectedName+" ("+path+")";$(".rm-draft").value=""}catch(e){showError(e.message)}finally{button.disabled=false;button.textContent="Read selected script"}});
-  function findComposer(){const nodes=[...document.querySelectorAll('[contenteditable="true"],textarea,[role="textbox"]')].filter(el=>el.getClientRects().length&&!panel.contains(el));return nodes[nodes.length-1]||null}
-  function setComposer(el,text){el.focus();if(el.tagName==="TEXTAREA"||el.tagName==="INPUT"){const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),"value")?.set;setter?setter.call(el,text):el.value=text;el.dispatchEvent(new Event("input",{bubbles:true}));}else{el.textContent=text;el.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:text}))}}
-  function sendButton(){return [...document.querySelectorAll("button,[role=button]")].filter(el=>el.getClientRects().length&&!panel.contains(el)).find(el=>/send|submit/i.test([el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText].filter(Boolean).join(" "))&&!/stop|cancel/i.test(el.innerText||""))}
-  function assistantText(){const selectors=['[data-testid*="message"]','[data-testid*="response"]','[class*="message"]','[class*="response"]','[role="article"]'];const nodes=[...new Set(selectors.flatMap(s=>[...document.querySelectorAll(s)]))].filter(el=>el.getClientRects().length&&!panel.contains(el)).map(el=>(el.innerText||"").trim()).filter(t=>t.length>30);return nodes.length?nodes[nodes.length-1]:""}
-  $(".rm-send").addEventListener("click",async()=>{clearError();if(!selectedPath||!originalSource){showError("Read a script first.");return}const instruction=$(".rm-instruction").value.trim();if(!instruction){showError("Enter your requested change first.");return}const composer=findComposer();if(!composer){showError("Meta AI composer not found. Reload Meta AI and try again.");return}const before=assistantText();const prompt="You are editing a Roblox Luau script. Analyze the entire original source before changing it. Preserve all unrelated behavior and do only the requested change. Return the COMPLETE revised script in one fenced lua/luau code block, with no omitted sections. If you cannot safely complete it, explain why instead of inventing missing code.\n\nSCRIPT PATH: "+selectedPath+"\nSCRIPT NAME: "+selectedName+"\n\nUSER REQUEST:\n"+instruction+"\n\nORIGINAL COMPLETE SOURCE:\n```lua\n"+originalSource+"\n```";const button=$(".rm-send");button.disabled=true;button.textContent="Waiting for Meta AI…";try{setComposer(composer,prompt);await new Promise(r=>setTimeout(r,300));const send=sendButton();if(send)send.click();else composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true}));let last="",stable=0;const start=Date.now();while(Date.now()-start<180000){await new Promise(r=>setTimeout(r,1300));const current=assistantText();if(current&&current!==before&&current===last)stable++;else stable=0;last=current;if(current&&current!==before&&stable>=3){const match=current.match(/```(?:lua|luau)?\s*([\s\S]*?)```/i);if(!match)throw new Error("Meta AI replied, but no complete fenced Luau script was detected. Copy its code into the draft box manually.");$(".rm-draft").value=match[1].trim();return}}throw new Error("Timed out waiting for Meta AI. Check the reply and copy its complete script into the draft box.")}catch(e){showError(e.message)}finally{button.disabled=false;button.textContent="Send script to Meta AI"}});
-  $(".rm-apply").addEventListener("click",async()=>{clearError();if(!selectedPath){showError("Select and read a script first.");return}const draft=$(".rm-draft").value.trim();if(!draft){showError("There is no proposed script to apply.");return}if(!confirm("Replace the entire source of "+selectedPath+" with the reviewed draft? This creates an undoable Studio change."))return;const button=$(".rm-apply");button.disabled=true;button.textContent="Applying…";try{const latest=sourceText(await tool("get_source",{path:selectedPath}));if(latest!==originalSource)throw new Error("The script changed in Studio after you loaded it. Read it again and review the new version before applying.");await tool("set_source",{path:selectedPath,source:draft});originalSource=draft;$(".rm-original").value=draft;$(".rm-selected").textContent="Applied successfully: "+selectedPath;showError("Applied. The script source was replaced in Studio.")}catch(e){showError("Apply failed: "+e.message)}finally{button.disabled=false;button.textContent="Apply reviewed script to Studio"}});
-  $(".rm-clear").addEventListener("click",()=>{$(".rm-draft").value="";clearError()});
-  function mount(){const composer=findComposer();if(!composer||!composer.parentElement)return false;const host=composer.closest("form")||composer.parentElement.parentElement||composer.parentElement;if(panel.parentElement!==host){panel.remove();host.insertBefore(panel,host.firstChild)}return true}
-  new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});mount();checkSaved();
+  const status = document.createElement("div");
+  status.id = "rustudio-chat-status";
+  status.innerHTML = "<i></i><span>Rustudio disconnected</span>";
+  let connected = false, busy = false, bypass = false;
+  let activePath = null, activeName = null, originalSource = "";
+  let proposedSource = "", proposedPath = "";
+  async function message(data) { return browser.runtime.sendMessage(data); }
+  async function tool(name, args) {
+    const r = await message({type:"RUSTUDIO_MCP_TOOL",name,args});
+    if (!r || !r.ok) throw new Error(r && r.error || "Rustudio MCP request failed");
+    return r.result;
+  }
+  function textFrom(result) {
+    return (result && result.content || []).filter(x => x.type === "text").map(x => x.text).join("\n");
+  }
+  function parseTree(result) {
+    const raw = textFrom(result);
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+      return parsed.items || parsed.instances || parsed.results || parsed.scripts || [];
+    } catch (_) { return []; }
+  }
+  function sourceFrom(result) {
+    let value = textFrom(result);
+    value = value.replace(/^-- [^\n]+ \(\d+ lines?\)\n/, "");
+    return value.split("\n").map(line => line.replace(/^\s*\d+\t/, "")).join("\n");
+  }
+  async function refreshStatus() {
+    try {
+      const r = await message({type:"RUSTUDIO_MCP_STATUS"});
+      connected = !!(r && r.connected);
+      status.dataset.on = connected ? "true" : "false";
+      status.lastChild.textContent = connected ? "Rustudio connected" : "Rustudio disconnected";
+    } catch (_) {
+      connected = false;
+      status.dataset.on = "false";
+      status.lastChild.textContent = "Rustudio disconnected";
+    }
+  }
+  function findComposer() {
+    const nodes = Array.from(document.querySelectorAll('[contenteditable="true"],textarea,[role="textbox"]'))
+      .filter(el => el.getClientRects().length && !status.contains(el));
+    return nodes.length ? nodes[nodes.length - 1] : null;
+  }
+  function readComposer(el) {
+    return el.tagName === "TEXTAREA" || el.tagName === "INPUT" ? el.value : el.innerText || el.textContent || "";
+  }
+  function writeComposer(el, value) {
+    el.focus();
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", {bubbles:true}));
+    } else {
+      el.replaceChildren(document.createTextNode(value));
+      el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
+    }
+  }
+  function sendButton(form) {
+    const root = form || document;
+    return Array.from(root.querySelectorAll('button,[role="button"]')).filter(el => el.getClientRects().length)
+      .find(el => /send|submit/i.test([el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText].filter(Boolean).join(" ")) && !/stop|cancel/i.test(el.innerText || ""));
+  }
+  function isApplyRequest(text) {
+    return /^(apply it|apply the change|apply this|yes apply|confirm apply|apply)$/i.test(text.trim());
+  }
+  function scriptQuery(text) {
+    const m = text.match(/(?:search|find|open|read|load|edit|fix|change|update|modify)(?:\s+for)?(?:\s+my)?\s+(.+?)\s+script\b/i);
+    if (m) return m[1].replace(/\b(the|a|an)\b/gi, "").trim();
+    return "";
+  }
+  function asksForScript(text) {
+    return /\b(script|luau|roblox studio|rustudio)\b/i.test(text) &&
+      /\b(search|find|open|read|load|edit|fix|change|update|modify|inspect|analy[sz]e)\b/i.test(text);
+  }
+  async function findScripts(query) {
+    const args = {path:"game",class:"LuaSourceContainer",limit:200};
+    if (query) args.name = query;
+    const result = await tool("get_tree", args);
+    return {items:parseTree(result), raw:textFrom(result)};
+  }
+  function pathOf(item) { return item.path || item.fullName || item.id || ""; }
+  async function handleApply() {
+    if (!proposedSource || !proposedPath) return "There is no reviewed script ready to apply. Ask me to edit a script first.";
+    const latest = sourceFrom(await tool("get_source", {path:proposedPath}));
+    if (latest !== originalSource) return "I did not apply the change: the Studio script changed since it was read. Ask me to read it again first.";
+    await tool("set_source", {path:proposedPath,source:proposedSource});
+    originalSource = proposedSource;
+    proposedSource = "";
+    return "Applied the reviewed script to Rustudio: " + proposedPath;
+  }
+  async function enrichPrompt(userText) {
+    if (!connected) return userText;
+    if (isApplyRequest(userText)) return userText + "\n\n[RUSTUDIO ACTION RESULT]\n" + await handleApply();
+    if (!asksForScript(userText)) return userText;
+    const query = scriptQuery(userText);
+    const found = await findScripts(query);
+    if (!found.items.length) {
+      return userText + "\n\n[RUSTUDIO SEARCH RESULT]\n" + (found.raw || "No matching scripts found. The MCP tree response could not be parsed.");
+    }
+    const items = found.items.slice(0, 30);
+    let chosen = null;
+    if (query) chosen = items.find(x => (x.name || "").toLowerCase() === query.toLowerCase()) ||
+      items.find(x => (x.name || "").toLowerCase().includes(query.toLowerCase()));
+    if (!chosen && items.length === 1) chosen = items[0];
+    if (!chosen) {
+      return userText + "\n\n[RUSTUDIO SCRIPT SEARCH RESULTS]\n" +
+        items.map(x => (x.name || "Script") + " [" + (x.className || x.class || "LuaSourceContainer") + "] — " + pathOf(x)).join("\n") +
+        "\nAsk which one to open or edit. Do not invent a path.";
+    }
+    const path = pathOf(chosen);
+    if (!path) return userText + "\n\n[RUSTUDIO RESULT]\nA matching script was found, but MCP did not provide its path.";
+    const sourceResult = await tool("get_source", {path});
+    const source = sourceFrom(sourceResult);
+    if (!source) return userText + "\n\n[RUSTUDIO RESULT]\nFound " + path + " but could not extract its source.\n" + textFrom(sourceResult);
+    activePath = path;
+    activeName = chosen.name || path;
+    originalSource = source;
+    proposedPath = path;
+    proposedSource = "";
+    return userText + "\n\n[RUSTUDIO SCRIPT LOADED AUTOMATICALLY]\nPath: " + path +
+      "\nName: " + activeName +
+      "\n\nAnalyze the complete source below. Preserve unrelated behavior. If asked to change it, return the COMPLETE revised script in one fenced lua code block. Do not apply anything to Studio; wait until the user explicitly says apply it.\n\nCOMPLETE ORIGINAL SOURCE:\n\`\`\`lua\n" + source + "\n\`\`\`";
+  }
+  async function submitFrom(composer, form, originalEvent) {
+    if (busy || bypass) return;
+    const userText = readComposer(composer).trim();
+    if (!userText || !connected) return;
+    busy = true;
+    if (originalEvent) {
+      originalEvent.preventDefault();
+      originalEvent.stopImmediatePropagation();
+    }
+    status.lastChild.textContent = "Rustudio working…";
+    try {
+      const enriched = await enrichPrompt(userText);
+      writeComposer(composer, enriched);
+      bypass = true;
+      const button = sendButton(form);
+      if (button) button.click();
+      else composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true}));
+      setTimeout(() => { bypass = false; refreshStatus(); }, 1200);
+    } catch (e) {
+      status.lastChild.textContent = "Rustudio error: " + e.message;
+      setTimeout(refreshStatus, 5000);
+    } finally { busy = false; }
+  }
+  function captureAssistantDraft() {
+    if (!activePath) return;
+    const selectors = ['[data-testid*="message"]','[data-testid*="response"]','[class*="message"]','[class*="response"]','[role="article"]'];
+    const nodes = Array.from(new Set(selectors.flatMap(s => Array.from(document.querySelectorAll(s)))))
+      .filter(el => el.getClientRects().length && !status.contains(el))
+      .map(el => (el.innerText || "").trim()).filter(t => t.length > 40);
+    if (!nodes.length) return;
+    const reply = nodes[nodes.length - 1];
+    const match = reply.match(/\`\`\`(?:lua|luau)?\s*([\s\S]*?)\`\`\`/i);
+    if (match && match[1].trim().length > 20) {
+      proposedSource = match[1].trim();
+      proposedPath = activePath;
+      status.lastChild.textContent = "Draft ready · say “apply it” to approve";
+    }
+  }
+  function mount() {
+    const composer = findComposer();
+    if (!composer) return;
+    const form = composer.closest("form");
+    const host = form && form.parentElement || composer.parentElement;
+    if (host && status.parentElement !== host) host.insertBefore(status, form || composer);
+  }
+  document.addEventListener("click", event => {
+    if (bypass || busy) return;
+    const target = event.target.closest && event.target.closest('button,[role="button"]');
+    if (!target || !/send|submit/i.test([target.getAttribute("aria-label"),target.getAttribute("title"),target.innerText].filter(Boolean).join(" "))) return;
+    const composer = findComposer();
+    if (composer) submitFrom(composer, composer.closest("form"), event);
+  }, true);
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || bypass || busy) return;
+    const composer = findComposer();
+    if (composer && (composer.contains(event.target) || composer === event.target))
+      submitFrom(composer, composer.closest("form"), event);
+  }, true);
+  new MutationObserver(() => { mount(); captureAssistantDraft(); }).observe(document.documentElement,{childList:true,subtree:true});
+  mount();
+  refreshStatus();
+  setInterval(refreshStatus, 15000);
 })();
