@@ -68,7 +68,7 @@
 
   async function refreshStatus() {
     try {
-      const r = conversationId ? await sendRuntime({type:"RUSTUDIO_MCP_STATUS",conversationId}) : {connected:false,tools:[]};
+      const r = await sendRuntime({type:"RUSTUDIO_MCP_STATUS",conversationId});
       connected = !!(r && r.connected);
       status.dataset.on = connected ? "true" : "false";
       if (!busy) setStatus(connected ? (conversationId ? "Rustudio connected · this chat" : "Rustudio ready · any chat") : (conversationId ? "Connect Rustudio" : "Connect Rustudio first"));
