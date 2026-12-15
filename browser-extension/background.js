@@ -59,7 +59,7 @@ async function connectRustudio(conversationId,endpoint,token) {
   if(!validConversationId(conversationId)) throw new Error("This Meta AI page does not have a valid conversation ID. Open a chat first.");
   endpoint=String(endpoint||"").trim(); token=String(token||"").trim();
   if(!/^https?:\/\//i.test(endpoint)) throw new Error("Enter the full Rustudio MCP URL, including https:// or http://.");
-  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.0"}}});
+  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.2"}}});
   const sessionId=init.sessionId;
   const headers={"Content-Type":"application/json"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
   await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
