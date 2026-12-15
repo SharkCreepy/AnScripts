@@ -200,8 +200,8 @@
       '[data-testid*="message"]','[data-testid*="response"]',
       '[data-testid*="assistant"]','[data-message-author-role="assistant"]',
       '[class*="message"]','[class*="response"]','[class*="markdown"]',
-      '[class*="prose"]','[role="article"]','main [dir="auto"]',
-      '[role="main"] [dir="auto"]'
+      '[class*="prose"]','[role="article"]','pre','code',
+      'main [dir="auto"]','[role="main"] [dir="auto"]','[dir="auto"]'
     ];
     return Array.from(new Set(selectors.flatMap(s => {
       try { return Array.from(document.querySelectorAll(s)); } catch (_) { return []; }
@@ -366,7 +366,7 @@
       return true;
     }
     if (action === "done" || payload.done === true) {
-      const message = typeof payload.message === "string" ? payload.message : "Rustudio task completed.";
+      const message = typeof payload.message === "string" ? payload.message : (typeof payload.summary === "string" ? payload.summary : "Rustudio task completed.");
       stopResponseObserver();
       node.textContent = message;
       node.style.display = "";
@@ -401,12 +401,15 @@
   }
 
   let assistantInspectTimer = null;
+  let assistantPollTimer = null;
   let responseObserver = null;
   let observerScheduleTimer = null;
 
   function stopResponseObserver() {
     if (responseObserver) responseObserver.disconnect();
     responseObserver = null;
+    if (assistantPollTimer) clearInterval(assistantPollTimer);
+    assistantPollTimer = null;
     if (observerScheduleTimer) clearTimeout(observerScheduleTimer);
     observerScheduleTimer = null;
     if (assistantInspectTimer) clearTimeout(assistantInspectTimer);
@@ -436,6 +439,12 @@
       }, 700);
     });
     responseObserver.observe(chatRoot, {childList:true, subtree:true, characterData:true});
+    // Some Meta AI mobile builds update the response without producing a
+    // mutation under the observed page root. Poll only during an active task
+    // as a low-frequency fallback; never scan continuously while idle.
+    assistantPollTimer = setInterval(() => {
+      if (activeTask && !busy && !observerLock) inspectLatestAssistantNow();
+    }, 1400);
   }
 
   function inspectLatestAssistant() {
