@@ -15,7 +15,7 @@ export class RustudioMCP {
     const type = response.headers.get("content-type") || "";
     if (type.includes("text/event-stream")) {
       const raw = await response.text();
-      const data = raw.split("\\n").filter(x => x.startsWith("data:")).map(x => x.slice(5).trim()).join("\\n");
+      const data = raw.split("\n").filter(x => x.startsWith("data:")).map(x => x.slice(5).trim()).join("\n");
       if (!data) return {};
       const parsed = JSON.parse(data);
       if (parsed.error) throw new Error(parsed.error.message || "MCP request failed");
@@ -42,7 +42,7 @@ export class RustudioMCP {
   }
 }
 export function unpackToolResult(result:any): string {
-  if (result?.isError) throw new Error(result.content?.map((x:any)=>x.text).join("\\n") || "Rustudio tool failed");
+  if (result?.isError) throw new Error(result.content?.map((x:any)=>x.text).join("\n") || "Rustudio tool failed");
   const texts = (result?.content || []).filter((x:any)=>x.type==="text").map((x:any)=>x.text);
-  return texts.length ? texts.join("\\n") : JSON.stringify(result,null,2);
+  return texts.length ? texts.join("\n") : JSON.stringify(result,null,2);
 }
