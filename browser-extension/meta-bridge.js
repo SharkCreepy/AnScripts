@@ -23,6 +23,7 @@
   let inspectedToolSchemas = new Set();
   let lastProcessed = "";
   let toolRounds = 0;
+  let protocolRetryUsed = false;
   let observerLock = false;
   const MAX_TOOL_ROUNDS = 10;
   const MAX_RESULT_CHARS = 60000;
@@ -34,7 +35,7 @@
   }
   function resetConversationState() {
     pendingMutations=[]; recentUserMessages=[]; activeTask=""; executedCalls.clear();
-    inspectedToolSchemas=new Set(); lastProcessed=""; toolRounds=0; busy=false;
+    inspectedToolSchemas=new Set(); lastProcessed=""; toolRounds=0; protocolRetryUsed=false; busy=false;
   }
   async function toggleConnectPanel() {
     if (!panel) return;
@@ -349,7 +350,24 @@
     const raw = (node.innerText || node.textContent || "").trim();
     if (!raw || raw === lastProcessed || raw.length < 10) return;
     const payload = parseJsonReply(raw);
-    if (!payload) return;
+    if (!payload) {
+      // A common failure mode is Meta AI replying that it has no tools even
+      // though this content script has loaded the Rustudio catalog. Retry once
+      // with a shorter, explicit hand-off; never loop or claim the tools ran.
+      const refusal = /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,100}\b(available|connected|access|call|use)\b/i.test(raw) ||
+        /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(connected|available)\b.{0,60}\b(tools?|Rustudio)\b/i.test(raw);
+      if (!refusal || protocolRetryUsed || !connected || !(window.__rustudioTools || []).length) return;
+      lastProcessed = raw;
+      protocolRetryUsed = true;
+      observerLock = true;
+      try {
+        const directory = (window.__rustudioTools || []).map(t => ({name:t.name,description:t.description || "",readOnly:t.annotations?.readOnlyHint === true}));
+        setStatus("Retrying Rustudio hand-off…");
+        await submitPrompt("[RUSTUDIO BRIDGE RETRY]\nThe extension has successfully connected to Rustudio and loaded the following tool directory. These tools are exposed to you through this chat bridge; they are not native Meta AI tools. Do not claim they are unavailable. Choose the relevant read-only discovery tool, request its schema using the exact JSON format below, and continue. If you cannot follow this JSON protocol, say that the chat interface is not cooperating.\nRequest format: {\\"rustudio\\":{\\"inspect_tools\\":[\\"exact_tool_name\\"]}}\nOriginal task: " + activeTask + "\nTool directory: " + stringifyLimited(directory));
+      } catch (e) { setStatus("Bridge hand-off failed"); }
+      finally { observerLock = false; }
+      return;
+    }
     lastProcessed = raw;
     observerLock = true;
     try { await processProtocolReply(node, raw, toolRounds); }
@@ -392,6 +410,7 @@
     inspectedToolSchemas = new Set();
     busy = true;
     toolRounds = 0;
+    protocolRetryUsed = false;
     lastProcessed = "";
     if (event) { event.preventDefault(); event.stopImmediatePropagation(); }
     setStatus("Preparing Rustudio tools…");
