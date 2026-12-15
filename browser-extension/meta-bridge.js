@@ -339,6 +339,13 @@
     return true;
   }
 
+  function taskNeedsRustudio(text) {
+    const value=String(text||"").toLowerCase();
+    const studioTerms=/\\b(roblox|studio|luau|script|scripts|serverstorage|serverscriptservice|replicatedstorage|workspace|explorer|instance|datamodel|place|experience|game)\\b/.test(value);
+    const actionTerms=/\\b(search|find|look up|locate|inspect|read|open|show|list|check|analy[sz]e|debug|fix|edit|change|update|rewrite|create|add|remove|delete|rename|move|publish|run|execute|test|verify|tree|grep)\\b/.test(value);
+    return studioTerms && actionTerms;
+  }
+
   async function inspectLatestAssistant() {
     if (observerLock || busy) return;
     const nodes = getAssistantNodes();
@@ -353,15 +360,16 @@
       // with a shorter, explicit hand-off; never loop or claim the tools ran.
       const refusal = /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,100}\b(available|connected|access|call|use)\b/i.test(raw) ||
         /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(connected|available)\b.{0,60}\b(tools?|Rustudio)\b/i.test(raw);
-      if (!refusal || !connected || !(window.__rustudioTools || []).length) return;
-      if (protocolRetryUsed) { setStatus("Meta AI did not use Rustudio tools"); return; }
+      const needsTools = taskNeedsRustudio(activeTask);
+      if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) return;
+      if (protocolRetryUsed) { setStatus(needsTools ? "Meta AI did not use Rustudio tools" : "Rustudio ready"); return; }
       lastProcessed = raw;
       protocolRetryUsed = true;
       observerLock = true;
       try {
         const directory = (window.__rustudioTools || []).map(t => ({name:t.name,description:t.description || "",readOnly:t.annotations?.readOnlyHint === true}));
-        setStatus("Retrying Rustudio hand-off…");
-        await submitPrompt(`[RUSTUDIO BRIDGE RETRY]\nThe extension has successfully connected to Rustudio and loaded the following tool directory. These tools are exposed to you through this chat bridge; they are not native Meta AI tools. Do not claim they are unavailable. Choose the relevant read-only discovery tool, request its schema using the exact JSON format below, and continue. If you cannot follow this JSON protocol, say that the chat interface is not cooperating.\nRequest format: {"rustudio":{"inspect_tools":["exact_tool_name"]}}\nOriginal task: ${activeTask}\nTool directory: ${stringifyLimited(directory)}`);
+        setStatus("Retrying tool hand-off…");
+        await submitPrompt(`[RUSTUDIO BRIDGE — AUTOMATIC TOOL HAND-OFF]\nThe user's request requires Roblox Studio work. Your previous answer did not issue a tool request. Rustudio is connected through this extension; its tools are not native Meta AI tools, but you can invoke them by returning the bridge's exact JSON protocol. Do not ask the user to paste scripts, copy JSON, reconnect, or run commands manually. Select the most relevant read-only discovery tool from the directory, then request its schema using exactly this shape: {"rustudio":{"inspect_tools":["exact_tool_name"]}}. Continue the original task after the schema is supplied. If the directory truly has no suitable tool, explain which capability is missing.\nOriginal user request: ${activeTask}\nAvailable tool directory: ${stringifyLimited(directory)}`);
       } catch (e) { setStatus("Bridge hand-off failed"); }
       finally { observerLock = false; }
       return;
