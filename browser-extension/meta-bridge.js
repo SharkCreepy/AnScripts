@@ -254,35 +254,34 @@
     ].join("\n\n");
   }
   function getAssistantNodes() {
-    // Meta AI changes its message markup frequently, especially on mobile.
-    // Include its current assistant/content containers as well as older selectors.
+    // Keep DOM work bounded on mobile: inspect only likely message nodes,
+    // never scan every generic container/code/dir=auto node in the page.
     const selectors = [
-      '[data-testid*="message"]','[data-testid*="response"]',
-      '[data-testid*="assistant"]','[data-message-author-role="assistant"]',
-      '[class*="message"]','[class*="response"]','[class*="markdown"]',
-      '[class*="prose"]','[role="article"]','pre','code',
-      'main [dir="auto"]','[role="main"] [dir="auto"]','[dir="auto"]'
+      '[data-message-author-role="assistant"]',
+      'main [data-testid*="message"]',
+      'main [data-testid*="response"]',
+      'main [class*="message"]',
+      '[role="main"] [data-testid*="message"]'
     ];
-    const candidates = Array.from(new Set(selectors.flatMap(s => {
-      try { return Array.from(document.querySelectorAll(s)); } catch (_) { return []; }
-    }))).filter(el => {
-      // Do not require getClientRects(): Meta AI/Quetta can expose streamed
-      // response nodes before layout has assigned their final rectangles.
-      if (!el.isConnected || status.contains(el) || el.closest("#rustudio-chat-status, #rustudio-chat-panel")) return false;
-      if (el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) return false;
-      const text = (el.innerText || el.textContent || "").trim();
-      return text.length >= 10 && text.length <= 50000;
-    });
-    // The selector groups above are not in DOM order. Sort them so the
-    // newest assistant response is examined last, rather than whichever
-    // selector happened to be appended last.
-    candidates.sort((a,b) => {
+    const found = new Set();
+    for (const selector of selectors) {
+      let nodes = [];
+      try { nodes = document.querySelectorAll(selector); } catch (_) {}
+      for (let i = Math.max(0, nodes.length - 12); i < nodes.length; i++) {
+        const el = nodes[i];
+        if (!el || !el.isConnected || status.contains(el) ||
+            el.closest("#rustudio-chat-status, #rustudio-chat-panel") ||
+            el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
+        const text = (el.innerText || el.textContent || "").trim();
+        if (text.length >= 10 && text.length <= 30000) found.add(el);
+      }
+    }
+    return Array.from(found).sort((a,b) => {
       if (a === b) return 0;
       const relation = a.compareDocumentPosition(b);
       return relation & Node.DOCUMENT_POSITION_FOLLOWING ? -1 :
         relation & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
-    });
-    return candidates;
+    }).slice(-12);
   }
 
   function parseJsonReply(raw) {
@@ -497,26 +496,37 @@
     const chatRoot = document.body || document.documentElement;
     if (!chatRoot) return;
     responseObserver = new MutationObserver(records => {
-      if (!activeTask || observerScheduleTimer) return;
-      const hasChatMutation = records.some(record => {
+      if (!activeTask || observerScheduleTimer || busy || observerLock) return;
+      // Only react to newly inserted chat content. Streaming text mutations
+      // can fire hundreds of times per second on Meta AI mobile.
+      let relevant = false;
+      for (const record of records) {
+        if (record.type !== "childList" || !record.addedNodes.length) continue;
         const target = record.target && (record.target.nodeType === 1
           ? record.target
           : record.target.parentElement);
-        return target && !target.closest("#rustudio-chat-status, #rustudio-chat-panel, style, script");
-      });
-      if (!hasChatMutation) return;
+        if (!target || target.closest("#rustudio-chat-status, #rustudio-chat-panel")) continue;
+        for (const added of record.addedNodes) {
+          if (added.nodeType !== 1) continue;
+          if (added.closest && added.closest("#rustudio-chat-status, #rustudio-chat-panel")) continue;
+          relevant = true;
+          break;
+        }
+        if (relevant) break;
+      }
+      if (!relevant) return;
       observerScheduleTimer = setTimeout(() => {
         observerScheduleTimer = null;
-        if (activeTask) inspectLatestAssistant();
-      }, 700);
+        if (activeTask && !busy && !observerLock) inspectLatestAssistant();
+      }, 1100);
     });
-    responseObserver.observe(chatRoot, {childList:true, subtree:true, characterData:true});
+    responseObserver.observe(chatRoot, {childList:true, subtree:true});
     // Some Meta AI mobile builds update the response without producing a
     // mutation under the observed page root. Poll only during an active task
     // as a low-frequency fallback; never scan continuously while idle.
     assistantPollTimer = setInterval(() => {
       if (activeTask && !busy && !observerLock) inspectLatestAssistantNow();
-    }, 1400);
+    }, 2200);
   }
 
   function inspectLatestAssistant() {
