@@ -1,5 +1,5 @@
 name: Build Chromium extension
-# Rebuild the Quetta package whenever the bridge content script changes.
+# Rebuild the Quetta package whenever the bridge content script changes (mobile editor handoff fix).
 
 on:
   workflow_dispatch:
