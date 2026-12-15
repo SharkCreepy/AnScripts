@@ -3,12 +3,12 @@
   window.__rustudioMetaChatInstalled = true;
 
   const style = document.createElement("style");
-  style.textContent = "#rustudio-chat-status{display:inline-flex;align-items:center;gap:6px;font:11px system-ui;padding:4px 8px;margin:0 0 6px 2px;border:1px solid #8885;border-radius:20px;opacity:.8;background:var(--surface-background,transparent);color:var(--primary-text,inherit)}#rustudio-chat-status i{width:7px;height:7px;border-radius:50%;background:#d97706}#rustudio-chat-status[data-on=true] i{background:#16a34a}";
+  style.textContent = "#rustudio-chat-status{position:fixed;z-index:2147483646;display:flex;align-items:center;gap:9px;box-sizing:border-box;padding:9px 13px;border:1px solid rgba(148,163,184,.24);border-radius:13px;background:rgba(20,22,27,.96);color:#f3f4f6;box-shadow:0 5px 22px rgba(0,0,0,.24);font:12px/1.2 system-ui,sans-serif;backdrop-filter:blur(14px);pointer-events:none}#rustudio-chat-status i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.13)}#rustudio-chat-status[data-on=true] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}#rustudio-chat-status span{font-weight:600;white-space:nowrap}#rustudio-chat-status small{margin-left:auto;color:#a1a1aa;font-size:11px;white-space:nowrap}";
   document.documentElement.appendChild(style);
 
   const status = document.createElement("div");
   status.id = "rustudio-chat-status";
-  status.innerHTML = "<i></i><span>Rustudio disconnected</span>";
+  status.innerHTML = "<i></i><span>Rustudio disconnected</span><small>AI agent</small>";
 
   let connected = false;
   let busy = false;
@@ -21,7 +21,7 @@
   const MAX_RESULT_CHARS = 60000;
 
   const sendRuntime = data => browser.runtime.sendMessage(data);
-  const setStatus = value => { status.lastChild.textContent = value; };
+  const setStatus = value => { const label=status.querySelector("span"); if(label) label.textContent=value; };
 
   async function refreshStatus() {
     try {
@@ -29,12 +29,12 @@
       connected = !!(r && r.connected);
       status.dataset.on = connected ? "true" : "false";
       if (!busy) setStatus(connected ? "Rustudio connected" : "Rustudio disconnected");
-      window.__rustudioTools = r && r.tools || [];
+      window.__rustudioTools = r && r.tools || [];\n      const meta=status.querySelector("small"); if(meta) meta.textContent=(window.__rustudioTools.length||0)+" tools";
     } catch (_) {
       connected = false;
       status.dataset.on = "false";
       if (!busy) setStatus("Rustudio disconnected");
-      window.__rustudioTools = [];
+      window.__rustudioTools = [];\n      const meta=status.querySelector("small"); if(meta) meta.textContent="AI agent";
     }
   }
 
@@ -97,7 +97,11 @@
       "\n\n[RUSTUDIO JSON BRIDGE — INTERNAL TOOL PROTOCOL]\n" +
       "You can operate the connected Roblox Studio through the Rustudio tools listed in this JSON catalog. " +
       "Use them for relevant Roblox Studio tasks, including searching and reading scripts, inspecting instances, properties, UI, parts, and other supported objects. " +
-      "Do not assume a particular script name or hardcode a target. Discover the correct objects with available search/tree tools. " +
+      "Do not assume a particular game, script name, folder layout, or target. Discover the project structure and relevant objects with available search/tree tools. " +
+      "Act as a general Roblox Studio engineering agent: inspect, plan, diagnose, explain, build, debug, and optimize any system in any experience. " +
+      "For non-trivial tasks, gather context first, then make a concise plan. Prefer targeted tool calls over broad repeated scans. " +
+      "Read the complete relevant source before proposing edits. Preserve unrelated behavior and avoid speculative refactors. " +
+      "After approved edits, read changed objects back and verify the result where possible. " +
       "Only call tools that exist in the catalog and provide arguments matching their inputSchema. " +
       "When a tool is needed, respond with ONLY valid JSON in this exact shape: " +
       "{\"rustudio\":{\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. " +
@@ -138,9 +142,9 @@
     return out.length > MAX_RESULT_CHARS ? out.slice(0,MAX_RESULT_CHARS) + "…[truncated]" : out;
   }
 
-  function isMutatingTool(name) {
-    return /(^|[_-])(set|write|edit|apply|update|create|delete|remove|destroy|publish|rename|move|insert|clone|save|configure)([_-]|$)/i.test(name) ||
-      /set_source|execute_code|run_code/i.test(name);
+  function requiresApproval(toolInfo) {
+    // Only tools explicitly marked read-only by MCP can run without approval.
+    return toolInfo?.annotations?.readOnlyHint !== true;
   }
 
 
@@ -183,9 +187,9 @@
     if (!toolInfo) return {ok:false,error:"Tool is not available: " + call.tool};
     const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");
     if (schemaError) return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
-    if (isMutatingTool(call.tool) && !approvalGranted)
-      return {ok:false,approval_required:true,error:"Blocked: user approval is required before changing Roblox Studio."};
-    if (isMutatingTool(call.tool)) approvalGranted = false;
+    if (requiresApproval(toolInfo) && !approvalGranted)
+      return {ok:false,approval_required:true,error:"Blocked: this tool is not explicitly marked read-only. Ask the user to approve this specific change before calling it."};
+    if (requiresApproval(toolInfo)) approvalGranted = false;
     const r = await sendRuntime({type:"RUSTUDIO_MCP_TOOL",name:call.tool,args:call.arguments});
     if (!r || !r.ok) return {ok:false,error:r && r.error || "Rustudio tool failed."};
     return {ok:true,result:r.result};
@@ -241,6 +245,8 @@
     const userText = readComposer(composer).trim();
     if (!userText || !connected) return;
     busy = true;
+    toolRounds = 0;
+    lastProcessed = "";
     if (event) { event.preventDefault(); event.stopImmediatePropagation(); }
     setStatus("Preparing Rustudio tools…");
     try {
@@ -257,12 +263,21 @@
     } finally { busy = false; }
   }
 
+  function positionStatus() {
+    const composer=findComposer();
+    if(!composer || !status.isConnected) return;
+    const rect=composer.getBoundingClientRect();
+    if(!rect.width || !rect.height) return;
+    const width=Math.min(rect.width,760);
+    status.style.width=width+"px";
+    status.style.left=(rect.left+(rect.width-width)/2)+"px";
+    status.style.top=Math.max(8,rect.top-42)+"px";
+  }
+
   function mount() {
-    const composer = findComposer();
-    if (!composer) return;
-    const form = composer.closest("form");
-    const host = form && form.parentElement || composer.parentElement;
-    if (host && status.parentElement !== host) host.insertBefore(status, form || composer);
+    // Render in the page layer, outside the chat composer DOM.
+    if(!status.isConnected) document.body.appendChild(status);
+    positionStatus();
   }
 
   document.addEventListener("click", event => {
@@ -286,6 +301,8 @@
   }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 
   mount();
+  window.addEventListener("resize",positionStatus,{passive:true});
+  window.addEventListener("scroll",positionStatus,{passive:true,capture:true});
   refreshStatus();
   setInterval(refreshStatus,15000);
 })();
