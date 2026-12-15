@@ -364,7 +364,7 @@
       try {
         const directory = (window.__rustudioTools || []).map(t => ({name:t.name,description:t.description || "",readOnly:t.annotations?.readOnlyHint === true}));
         setStatus("Retrying Rustudio hand-off…");
-        await submitPrompt("[RUSTUDIO BRIDGE RETRY]\nThe extension has successfully connected to Rustudio and loaded the following tool directory. These tools are exposed to you through this chat bridge; they are not native Meta AI tools. Do not claim they are unavailable. Choose the relevant read-only discovery tool, request its schema using the exact JSON format below, and continue. If you cannot follow this JSON protocol, say that the chat interface is not cooperating.\nRequest format: {\\"rustudio\\":{\\"inspect_tools\\":[\\"exact_tool_name\\"]}}\nOriginal task: " + activeTask + "\nTool directory: " + stringifyLimited(directory));
+        await submitPrompt(`[RUSTUDIO BRIDGE RETRY]\nThe extension has successfully connected to Rustudio and loaded the following tool directory. These tools are exposed to you through this chat bridge; they are not native Meta AI tools. Do not claim they are unavailable. Choose the relevant read-only discovery tool, request its schema using the exact JSON format below, and continue. If you cannot follow this JSON protocol, say that the chat interface is not cooperating.\nRequest format: {"rustudio":{"inspect_tools":["exact_tool_name"]}}\nOriginal task: ${activeTask}\nTool directory: ${stringifyLimited(directory)}`);
       } catch (e) { setStatus("Bridge hand-off failed"); }
       finally { observerLock = false; }
       return;
