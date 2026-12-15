@@ -142,11 +142,43 @@
       /set_source|execute_code|run_code/i.test(name);
   }
 
+
+  function validateAgainstSchema(value, schema, path = "arguments") {
+    if (!schema || typeof schema !== "object") return null;
+    const type = schema.type;
+    const actual = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
+    if (type && type !== actual && !(type === "integer" && Number.isInteger(value)) &&
+        !(Array.isArray(type) && type.some(t => t === actual || (t === "integer" && Number.isInteger(value))))) {
+      return path + " must be " + (Array.isArray(type) ? type.join(" or ") : type) + ", got " + actual + ".";
+    }
+    if (schema.enum && !schema.enum.some(item => JSON.stringify(item) === JSON.stringify(value)))
+      return path + " must match one of the allowed enum values.";
+    if (actual === "object" && value !== null) {
+      for (const key of schema.required || []) {
+        if (!Object.prototype.hasOwnProperty.call(value, key)) return path + "." + key + " is required.";
+      }
+      const props = schema.properties || {};
+      for (const [key, child] of Object.entries(value)) {
+        if (props[key]) {
+          const error = validateAgainstSchema(child, props[key], path + "." + key);
+          if (error) return error;
+        } else if (schema.additionalProperties === false) return path + "." + key + " is not an allowed property.";
+      }
+    }
+    if (actual === "array" && schema.items) {
+      for (let i = 0; i < value.length; i++) {
+        const error = validateAgainstSchema(value[i], schema.items, path + "[" + i + "]");
+        if (error) return error;
+      }
+    }
+    return null;
+  }
+
   async function executeTool(call) {
     if (!call || typeof call.tool !== "string" || !call.arguments || typeof call.arguments !== "object" || Array.isArray(call.arguments))
       return {ok:false,error:"Malformed tool call. Expected tool and arguments object."};
     const tools = window.__rustudioTools || [];
-    if (!tools.some(t => t.name === call.tool)) return {ok:false,error:"Tool is not available: " + call.tool};
+    const toolInfo = tools.find(t => t.name === call.tool);\n    if (!toolInfo) return {ok:false,error:"Tool is not available: " + call.tool};\n    const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");\n    if (schemaError) return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
     if (isMutatingTool(call.tool) && !approvalGranted)
       return {ok:false,approval_required:true,error:"Blocked: user approval is required before changing Roblox Studio."};
     if (isMutatingTool(call.tool)) approvalGranted = false;
