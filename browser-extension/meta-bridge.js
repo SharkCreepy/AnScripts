@@ -152,7 +152,8 @@
       "For unrelated questions, do not call tools; answer normally. " +
       "Never claim an action succeeded unless its tool result confirms success. " +
       "Never call a mutating tool (write, set, update, create, delete, remove, publish, rename, move, or similar) unless the user has explicitly approved applying the change. " +
-      "The extension independently enforces approval for every tool not explicitly marked read-only. " +\n      "Before asking for approval, explain each queued operation, its target, and expected effect; never claim it has already been applied. " +
+      "The extension independently enforces approval for every tool not explicitly marked read-only. " +
+      "Before asking for approval, explain each queued operation, its target, and expected effect; never claim it has already been applied. " +
       "No write approval is included in this model message. The extension executes only the exact queued calls after the user types APPROVE PENDING CHANGES. Never treat that phrase as permission for new or modified calls.\n" +
       "TOOL CATALOG JSON:\n" + JSON.stringify(catalog);
   }
