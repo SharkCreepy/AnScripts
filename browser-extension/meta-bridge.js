@@ -193,9 +193,23 @@
   }
 
   function getAssistantNodes() {
-    const selectors = ['[data-testid*="message"]','[data-testid*="response"]','[class*="message"]','[class*="response"]','[role="article"]'];
-    return Array.from(new Set(selectors.flatMap(s => Array.from(document.querySelectorAll(s)))))
-      .filter(el => el.getClientRects().length && !status.contains(el) && !el.closest("#rustudio-chat-status"));
+    // Meta AI changes its message markup frequently, especially on mobile.
+    // Include its current assistant/content containers as well as older selectors.
+    const selectors = [
+      '[data-testid*="message"]','[data-testid*="response"]',
+      '[data-testid*="assistant"]','[data-message-author-role="assistant"]',
+      '[class*="message"]','[class*="response"]','[class*="markdown"]',
+      '[class*="prose"]','[role="article"]','main [dir="auto"]',
+      '[role="main"] [dir="auto"]'
+    ];
+    return Array.from(new Set(selectors.flatMap(s => {
+      try { return Array.from(document.querySelectorAll(s)); } catch (_) { return []; }
+    }))).filter(el => {
+      if (!el.getClientRects().length || status.contains(el) || el.closest("#rustudio-chat-status")) return false;
+      if (el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) return false;
+      const text = (el.innerText || el.textContent || "").trim();
+      return text.length >= 10 && text.length <= 50000;
+    });
   }
 
   function parseJsonReply(raw) {
@@ -398,7 +412,7 @@
     let node = nodes[nodes.length - 1];
     let raw = (node.innerText || node.textContent || "").trim();
     // Prefer a recent visible message containing a complete Rustudio envelope.
-    for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 16); i--) {
+    for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 80); i--) {
       const candidate = nodes[i];
       const candidateText = (candidate.innerText || candidate.textContent || "").trim();
       if (candidateText && parseJsonReply(candidateText)) { node = candidate; raw = candidateText; break; }
@@ -533,9 +547,12 @@ Your previous answer did not issue a tool request. Do not ask the user to paste 
       submitUserMessage(composer, composer.closest("form"), event);
   }, true);
 
+  // Observe chat updates without rebuilding the UI. Mobile Meta AI may render
+  // the assistant response in several nested/streaming containers.
+  const chatRoot = document.querySelector("main") || document.body || document.documentElement;
   new MutationObserver(() => {
     inspectLatestAssistant();
-  }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  }).observe(chatRoot,{childList:true,subtree:true,characterData:true});
 
   mount();
   status.addEventListener("click",toggleConnectPanel);
