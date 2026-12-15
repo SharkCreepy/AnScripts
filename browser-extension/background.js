@@ -22,11 +22,41 @@ function validConversationId(value) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-async function getSavedMcp(conversationId) {
-  if (!validConversationId(conversationId)) throw new Error("Open an individual Meta AI conversation before connecting Rustudio.");
+async function initializeMcp(endpoint,token) {
+  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.3"}}});
+  const sessionId=init.sessionId;
+  const headers={"Content-Type":"application/json"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
+  await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
+  const listed=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"tools/list",params:{}},sessionId);
+  const tools=listed.result.tools||[];
+  if(!tools.length)throw new Error("Connected, but Rustudio returned no MCP tools.");
+  return {sessionId:listed.sessionId||sessionId,tools};
+}
+
+async function getGlobalSettings() {
+  const data=await browser.storage.local.get(["rustudioMcpSettings","rustudioMcpCatalog"]);
+  return {settings:data.rustudioMcpSettings||null,catalog:data.rustudioMcpCatalog||[]};
+}
+
+async function attachConversation(conversationId) {
+  if(!validConversationId(conversationId)) throw new Error("Open an individual Meta AI conversation first.");
   const {rustudioMcpByConversation={}}=await browser.storage.local.get("rustudioMcpByConversation");
-  const saved=rustudioMcpByConversation[conversationId];
-  if (!saved?.endpoint || !saved?.tools?.length) throw new Error("Rustudio is not connected in this Meta AI conversation. Tap the connection bar to connect.");
+  const existing=rustudioMcpByConversation[conversationId];
+  if(existing?.endpoint && existing?.tools?.length) return existing;
+  const {settings}=await getGlobalSettings();
+  if(!settings?.endpoint) throw new Error("Connect Rustudio once using the connection bar.");
+  const initialized=await initializeMcp(settings.endpoint,settings.token||"");
+  const saved={endpoint:settings.endpoint,token:settings.token||"",sessionId:initialized.sessionId,
+    tools:initialized.tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}},annotations:t.annotations||{}})),
+    connectedAt:Date.now()};
+  rustudioMcpByConversation[conversationId]=saved;
+  await browser.storage.local.set({rustudioMcpByConversation,rustudioMcpCatalog:saved.tools});
+  return saved;
+}
+
+async function getSavedMcp(conversationId) {
+  const saved=await attachConversation(conversationId);
+  const {rustudioMcpByConversation={}}=await browser.storage.local.get("rustudioMcpByConversation");
   return {saved,rustudioMcpByConversation};
 }
 
@@ -55,31 +85,33 @@ async function callMcpTool(conversationId,name,args) {
   return result;
 }
 
-async function connectRustudio(conversationId,endpoint,token) {
-  if(!validConversationId(conversationId)) throw new Error("This Meta AI page does not have a valid conversation ID. Open a chat first.");
+async function connectRustudio(endpoint,token) {
   endpoint=String(endpoint||"").trim(); token=String(token||"").trim();
   if(!/^https?:\/\//i.test(endpoint)) throw new Error("Enter the full Rustudio MCP URL, including https:// or http://.");
-  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.2"}}});
-  const sessionId=init.sessionId;
-  const headers={"Content-Type":"application/json"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
-  await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
-  const listed=await rpc(endpoint,token,{jsonrpc:"2.0",id:2,method:"tools/list",params:{}},sessionId);
-  const tools=listed.result.tools||[];
-  if(!tools.length)throw new Error("Connected, but Rustudio returned no MCP tools.");
-  const {rustudioMcpByConversation={}}=await browser.storage.local.get("rustudioMcpByConversation");
-  rustudioMcpByConversation[conversationId]={endpoint,token,sessionId:listed.sessionId,tools:tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}},annotations:t.annotations||{}})),connectedAt:Date.now()};
+  const test=await initializeMcp(endpoint,token);
   await browser.storage.local.set({
-    rustudioMcpByConversation,
-    rustudioMcpSettings:{endpoint,token}
+    rustudioMcpSettings:{endpoint,token},
+    rustudioMcpCatalog:test.tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}},annotations:t.annotations||{}}))
   });
-  return {connected:true,toolCount:tools.length,tools:tools.map(t=>t.name)};
+  return {connected:true,toolCount:test.tools.length,tools:test.tools.map(t=>t.name)};
 }
 
 browser.runtime.onMessage.addListener(message=>{
   if(!message||!message.type)return;
-  if(message.type==="RUSTUDIO_MCP_CONNECT")return connectRustudio(message.conversationId,message.endpoint,message.token).then(result=>({ok:true,...result})).catch(error=>({ok:false,error:error.message||"Connection failed"}));
+  if(message.type==="RUSTUDIO_MCP_CONNECT")return connectRustudio(message.endpoint,message.token)
+    .then(async result=>{
+      if(validConversationId(message.conversationId)) await attachConversation(message.conversationId);
+      return {ok:true,...result};
+    }).catch(error=>({ok:false,error:error.message||"Connection failed"}));
   if(message.type==="RUSTUDIO_MCP_SETTINGS")return browser.storage.local.get("rustudioMcpSettings").then(({rustudioMcpSettings})=>({ok:true,settings:rustudioMcpSettings||{}}));
-  if(message.type==="RUSTUDIO_MCP_STATUS")return getSavedMcp(message.conversationId).then(({saved})=>({connected:true,toolCount:saved.tools.length,tools:saved.tools})).catch(()=>({connected:false,toolCount:0,tools:[]}));
+  if(message.type==="RUSTUDIO_MCP_STATUS")return (async()=>{
+    if(validConversationId(message.conversationId)) {
+      try { const saved=await attachConversation(message.conversationId); return {connected:true,toolCount:saved.tools.length,tools:saved.tools}; }
+      catch(error) { const {catalog}=await getGlobalSettings(); return {connected:false,configured:!!(await getGlobalSettings()).settings?.endpoint,toolCount:catalog.length,tools:catalog,error:error.message}; }
+    }
+    const {settings,catalog}=await getGlobalSettings();
+    return {connected:!!settings?.endpoint,configured:!!settings?.endpoint,toolCount:catalog.length,tools:catalog};
+  })();
   if(message.type==="RUSTUDIO_MCP_DISCONNECT")return (async()=>{
     if(!validConversationId(message.conversationId))return {ok:false,error:"Invalid conversation ID."};
     const {rustudioMcpByConversation={}}=await browser.storage.local.get("rustudioMcpByConversation");
