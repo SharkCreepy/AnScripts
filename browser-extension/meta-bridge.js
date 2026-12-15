@@ -39,10 +39,6 @@
   }
   async function toggleConnectPanel() {
     if (!panel) return;
-    if (!conversationId) {
-      setStatus("Open a chat to connect");
-      return;
-    }
     const opening=panel.dataset.open!=="true";
     panel.dataset.open=opening?"true":"false";
     if (opening) {
@@ -53,7 +49,6 @@
     }
   }
   async function connectCurrentConversation() {
-    if (!conversationId) return;
     const button=panel.querySelector('[data-connect]');
     const endpoint=panel.querySelector('[data-endpoint]').value.trim();
     const token=panel.querySelector('[data-token]').value.trim();
@@ -63,9 +58,11 @@
       if(!result?.ok) throw new Error(result?.error||"Connection failed.");
       panel.dataset.open="false";
       await refreshStatus();
+      if(conversationId) setStatus("Rustudio connected · this chat");
+      else setStatus("Rustudio ready · any chat");
     } catch(error) {
       panel.querySelector('[data-error]').textContent=error.message||"Connection failed.";
-    } finally { button.disabled=false; button.textContent="Connect this chat"; }
+    } finally { button.disabled=false; button.textContent="Connect Rustudio"; }
   }
   const setStatus = value => { const label=status.querySelector("span"); if(label) label.textContent=value; };
 
@@ -74,13 +71,13 @@
       const r = conversationId ? await sendRuntime({type:"RUSTUDIO_MCP_STATUS",conversationId}) : {connected:false,tools:[]};
       connected = !!(r && r.connected);
       status.dataset.on = connected ? "true" : "false";
-      if (!busy) setStatus(!conversationId ? "Open a Meta AI chat" : connected ? "Rustudio connected · this chat" : "Connect Rustudio · this chat");
+      if (!busy) setStatus(connected ? (conversationId ? "Rustudio connected · this chat" : "Rustudio ready · any chat") : (conversationId ? "Connect Rustudio" : "Connect Rustudio first"));
       window.__rustudioTools = r && r.tools || [];
       const meta=status.querySelector("small"); if(meta) meta.textContent=(window.__rustudioTools.length||0)+" tools";
     } catch (_) {
       connected = false;
       status.dataset.on = "false";
-      if (!busy) setStatus(conversationId ? "Rustudio disconnected" : "Open a Meta AI chat");
+      if (!busy) setStatus(conversationId ? "Rustudio disconnected" : "Connect Rustudio first");
       window.__rustudioTools = [];
       const meta=status.querySelector("small"); if(meta) meta.textContent="AI agent";
     }
@@ -452,7 +449,7 @@
     if(!status.isConnected) document.body.appendChild(status);
     if(!panel) {
       panel=document.createElement("div"); panel.id="rustudio-chat-panel";
-      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect a separate Rustudio MCP session to this Meta AI conversation. Other chats keep their own sessions.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect this chat</button></div><div class=\"hint\">Your endpoint and token are saved locally for easier setup. Each chat gets its own MCP session.</div>";
+      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect once here. New Meta AI chats attach their own Rustudio session automatically.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect Rustudio</button></div><div class=\"hint\">Connection details are saved locally. Each chat gets an isolated MCP session automatically.</div>";
       document.body.appendChild(panel);
       panel.querySelector("[data-connect]").addEventListener("click",connectCurrentConversation);
       panel.querySelector("[data-close]").addEventListener("click",()=>panel.dataset.open="false");
