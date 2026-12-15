@@ -235,8 +235,15 @@
   }
 
   function requiresApproval(toolInfo) {
-    // Only tools explicitly marked read-only by MCP can run without approval.
-    return toolInfo?.annotations?.readOnlyHint !== true;
+    // MCP servers do not always expose annotations to the browser catalog.
+    // Rustudio also labels tool descriptions with [read] / [edit]; use that
+    // explicit capability label as a safe fallback, while keeping unknown
+    // tools approval-gated.
+    if (toolInfo?.annotations?.readOnlyHint === true) return false;
+    const description = String(toolInfo?.description || "").trim();
+    if (/^\\[read\\](?:\\s|$)/i.test(description)) return false;
+    if (/^\\[edit\\](?:\\s|$)/i.test(description)) return true;
+    return true;
   }
 
 
