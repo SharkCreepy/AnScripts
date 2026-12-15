@@ -341,8 +341,8 @@
 
   function taskNeedsRustudio(text) {
     const value=String(text||"").toLowerCase();
-    const studioTerms=/\\b(roblox|studio|luau|script|scripts|serverstorage|serverscriptservice|replicatedstorage|workspace|explorer|instance|datamodel|place|experience|game)\\b/.test(value);
-    const actionTerms=/\\b(search|find|look up|locate|inspect|read|open|show|list|check|analy[sz]e|debug|fix|edit|change|update|rewrite|create|add|remove|delete|rename|move|publish|run|execute|test|verify|tree|grep)\\b/.test(value);
+    const studioTerms=/\b(roblox|studio|luau|script|scripts|serverstorage|serverscriptservice|replicatedstorage|workspace|explorer|instance|datamodel|place|experience|game)\b/.test(value);
+    const actionTerms=/\b(search|find|look up|locate|inspect|read|open|show|list|check|analy[sz]e|debug|fix|edit|change|update|rewrite|create|add|remove|delete|rename|move|publish|run|execute|test|verify|tree|grep)\b/.test(value);
     return studioTerms && actionTerms;
   }
 
