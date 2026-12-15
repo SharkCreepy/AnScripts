@@ -33,12 +33,14 @@
       connected = !!(r && r.connected);
       status.dataset.on = connected ? "true" : "false";
       if (!busy) setStatus(connected ? "Rustudio connected" : "Rustudio disconnected");
-      window.__rustudioTools = r && r.tools || [];\n      const meta=status.querySelector("small"); if(meta) meta.textContent=(window.__rustudioTools.length||0)+" tools";
+      window.__rustudioTools = r && r.tools || [];
+      const meta=status.querySelector("small"); if(meta) meta.textContent=(window.__rustudioTools.length||0)+" tools";
     } catch (_) {
       connected = false;
       status.dataset.on = "false";
       if (!busy) setStatus("Rustudio disconnected");
-      window.__rustudioTools = [];\n      const meta=status.querySelector("small"); if(meta) meta.textContent="AI agent";
+      window.__rustudioTools = [];
+      const meta=status.querySelector("small"); if(meta) meta.textContent="AI agent";
     }
   }
 
@@ -106,12 +108,16 @@
     pendingMutations = [];
     setStatus("Applying approved changes…");
     const results=[];
-    for (const call of approved) {
+    for (let i=0;i<approved.length;i++) {
+      const call=approved[i];
       const r=await sendRuntime({type:"RUSTUDIO_MCP_TOOL",name:call.tool,args:call.arguments});
       results.push({tool:call.tool,ok:!!(r&&r.ok),result:r&&r.result,error:r&&r.error});
-      if (!r || !r.ok) break;
+      if (!r || !r.ok) {
+        pendingMutations=approved.slice(i+1);
+        break;
+      }
     }
-    return {ok:true,approved:approved.length,results};
+    return {ok:true,approved:approved.length,results,remaining:pendingMutations.length};
   }
 
   function protocolPrompt(userText) {
@@ -252,8 +258,8 @@
     }
     toolRounds += 1;
     if (toolRounds >= MAX_TOOL_ROUNDS) {
-      await submitPrompt("[RUSTUDIO TASK CONTEXT]\\n"+activeTask+"\\n[TOOL RESULTS]\\n" + stringifyLimited(results) +
-        "\\nStop tool use now. Explain what you found and any remaining limitation. Mention any queued changes and wait for explicit approval.");
+      await submitPrompt("[RUSTUDIO TASK CONTEXT]\n"+activeTask+"\n[TOOL RESULTS]\n" + stringifyLimited(results) +
+        "\nStop tool use now. Explain what you found and any remaining limitation. Mention any queued changes and wait for explicit approval.");
       return true;
     }
     await submitPrompt("[RUSTUDIO TOOL RESULTS — JSON]\n" + stringifyLimited(results) +
@@ -294,11 +300,16 @@
       busy=true;
       try {
         const outcome=await applyPendingChanges();
-        const feedback="[RUSTUDIO APPROVAL RESULT — JSON]\\n"+stringifyLimited(outcome)+"\\nVerify the approved changes by reading the affected objects back. Do not perform any additional writes without a new approval.";
+        const feedback="[RUSTUDIO APPROVAL RESULT — JSON]\n"+stringifyLimited(outcome)+"\nVerify the approved changes by reading the affected objects back. Do not perform any additional writes without a new approval.";
         await submitPrompt(feedback);
       } catch(e){setStatus("Approval error: "+e.message);}
       finally{busy=false;}
       return;
+    }
+    // A new user request starts a new approval scope; old queued writes cannot carry over.
+    if(pendingMutations.length) {
+      pendingMutations=[];
+      setStatus("Previous pending changes discarded");
     }
     recentUserMessages.push(userText);
     if(recentUserMessages.length>8) recentUserMessages.shift();
