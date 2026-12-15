@@ -160,29 +160,34 @@
   }
 
   function protocolPrompt(userText) {
-    const tools = window.__rustudioTools || [];
-    // Send a compact tool directory first. Meta AI requests full schemas only
-    // for the tools it intends to use, avoiding a huge prompt full of irrelevant schemas.
-    const catalog = tools.map(t => ({
+    const tools = (window.__rustudioTools || []).map(t => ({
       name:t.name,
       description:t.description || "",
       readOnly:t.annotations?.readOnlyHint === true
     }));
     approvalGranted = false;
-    return userText +
-      "\n\n[RUSTUDIO AGENT PROTOCOL — JSON ONLY FOR TOOL CONTROL]\n" +
-      "You are a general-purpose Roblox Studio engineering agent. Work on any experience, not a hardcoded game or script. Understand the user's actual request; do not invent targets or assume names/paths. " +
-      "TOOL DISCOVERY: The JSON below is a directory of every available tool. Read tool names and descriptions carefully. Choose the smallest relevant set. Before calling ANY tool, request its full input schema using {\"rustudio\":{\"inspect_tools\":[\"exact_tool_name\"]}}. You may inspect several relevant tools together (maximum 8). Do not guess arguments or call a tool before its schema has been returned. If no listed tool can do the task, say so instead of inventing a tool. " +
-      "After receiving schemas, use only those schemas exactly. For unknown objects or scripts, first use relevant search/tree/list tools; then inspect the exact result. Read the complete relevant script before proposing edits. " +
-      "TOOL CALL FORMAT: When ready to call tools, output ONLY {\"rustudio\":{\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. You can make up to 8 calls per response. " +
-      "ERROR RECOVERY: Tool results include exact errors. If arguments are invalid, read the schema/error, correct the arguments, and try again. Do not repeat an identical failed call. If a tool is unavailable or the error indicates a permission/connection problem, explain it. Never blindly retry a write after a timeout, network failure, or ambiguous server error because it may already have executed. " +
-      "SAFETY: Tools marked read-only may run immediately. Every other tool requires explicit user approval. Before approval, explain each exact operation, target, and effect. Never treat an earlier approval as permission for new or changed operations. " +
-      "TASK CONTEXT: " + JSON.stringify(activeTask) + "\nRECENT USER MESSAGES: " + JSON.stringify(recentUserMessages) + "\nPENDING CHANGES: " + stringifyLimited(describePending()) + "\n" +
-      "PROJECT MEMORY: If ServerStorage contains a ModuleScript named Anscript-Memory, find and read its complete source at the start of relevant Studio tasks and use verified entries as project context. Do not assume it exists. If it is missing, do not create it automatically; propose creation and queue it for explicit approval. " +
-      "If Anscript-Memory exists, it should store verified reusable project facts only, with Version, Project, UpdatedAt, Entries, and methods Get, Search, List, Upsert, Remove. Each entry should contain Id, Category, Summary, Details, RelatedPaths, UpdatedAt. Do not store guesses, credentials, private data, or temporary chat content. Update it only through the normal approval process and verify the source afterward. " +
-      "After tool results arrive, continue the same task, preserving all constraints. Use additional discovery/schema requests or tool calls as needed. Verify completed changes by reading affected objects back. Never claim success without tool confirmation. " +
-      "When finished, output ONLY {\"rustudio\":{\"done\":true,\"message\":\"user-facing answer\"}}. For unrelated questions, answer normally without tools. " +
-      "TOOL DIRECTORY JSON:\n" + JSON.stringify(catalog);
+    const envelope = {
+      protocol:"rustudio-bridge",
+      version:1,
+      task:userText,
+      recentMessages:recentUserMessages,
+      pendingChanges:describePending(),
+      toolDirectory:tools,
+      rules:[
+        "You are a general-purpose Roblox Studio engineering agent. Do not assume a game, script name, or path.",
+        "All tool-control responses MUST be exactly one valid JSON object with a top-level rustudio property. No Markdown fences or prose around tool-control JSON.",
+        "First request schemas using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Select names only from toolDirectory. Request at most 8 schemas at once.",
+        "After schemas arrive, call tools using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. Use exact schema arguments. Maximum 8 calls per response.",
+        "When finished, return {\"rustudio\":{\"version\":1,\"action\":\"done\",\"message\":\"user-facing answer\"}}.",
+        "For Roblox Studio tasks, discover before assuming. Read the full relevant script before proposing edits. Verify changes by reading affected objects afterward.",
+        "Read-only tools may run immediately. Any other operation requires explicit user approval. Explain exact targets and effects before requesting approval.",
+        "Never repeat identical failed calls. Never blindly retry writes after timeouts or ambiguous errors. Explain missing capabilities honestly.",
+        "For unrelated questions, answer normally without tools.",
+        "If ServerStorage contains ModuleScript Anscript-Memory, read it for relevant project context. Do not assume it exists or create it automatically."
+      ]
+    };
+    return "[RUSTUDIO_BRIDGE_REQUEST_JSON]\n" + JSON.stringify(envelope) +
+      "\n[INSTRUCTIONS]\nFollow the JSON protocol in the request. The extension executes only valid JSON tool actions and returns JSON results. Do not ask the user to paste scripts, copy JSON, or reconnect when the bridge is connected.";
   }
 
   function getAssistantNodes() {
@@ -292,13 +297,15 @@
   async function processProtocolReply(node, raw, round) {
     const payload = parseJsonReply(raw);
     if (!payload) return false;
-    if (payload.inspect_tools !== undefined) {
-      if (!Array.isArray(payload.inspect_tools) || !payload.inspect_tools.length) {
+    const action = payload.action || (payload.inspect_tools !== undefined ? "inspect_tools" : Array.isArray(payload.calls) ? "call_tools" : payload.done === true ? "done" : "");
+    const requestedTools = payload.tools || payload.inspect_tools;
+    if (action === "inspect_tools") {
+      if (!Array.isArray(requestedTools) || !requestedTools.length) {
         await submitPrompt("[RUSTUDIO PROTOCOL ERROR] inspect_tools must be a non-empty array of exact tool names from the tool directory. Request valid schemas and continue.");
         return true;
       }
       const tools = window.__rustudioTools || [];
-      const requested = [...new Set(payload.inspect_tools)].slice(0,8);
+      const requested = [...new Set(requestedTools)].slice(0,8);
       const schemas = [];
       for (const name of requested) {
         const tool = tools.find(item => item.name === name);
@@ -309,11 +316,11 @@
         inspectedToolSchemas.add(name);
         schemas.push({name,description:tool.description || "",inputSchema:tool.inputSchema || {type:"object",properties:{}},annotations:tool.annotations || {}});
       }
-      await submitPrompt("[RUSTUDIO TOOL SCHEMAS — JSON]\n" + stringifyLimited(schemas) +
-        "\nUse these exact schemas. Validate every argument against the schema. Now perform the task using the relevant tools. If another tool is needed, request its schema first. Output tool calls or the final-answer JSON.");
+      await submitPrompt("[RUSTUDIO_BRIDGE_SCHEMAS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_schemas",schemas}}) +
+        "\nUse these exact schemas. Return only a valid JSON envelope with rustudio.action set to call_tools, inspect_tools, or done. Do not add Markdown or prose around tool-control JSON.");
       return true;
     }
-    if (payload.done === true) {
+    if (action === "done" || payload.done === true) {
       const message = typeof payload.message === "string" ? payload.message : "Rustudio task completed.";
       node.textContent = message;
       node.style.display = "";
@@ -321,6 +328,7 @@
       setStatus(pendingMutations.length ? "Changes awaiting approval" : "Rustudio connected · this chat");
       return true;
     }
+    if (action !== "call_tools" && !Array.isArray(payload.calls)) return false;
     if (!Array.isArray(payload.calls) || !payload.calls.length) return false;
     node.style.display = "none";
     setStatus("Rustudio running tools…");
@@ -330,12 +338,12 @@
     }
     toolRounds += 1;
     if (toolRounds >= MAX_TOOL_ROUNDS) {
-      await submitPrompt("[RUSTUDIO TASK CONTEXT]\n"+activeTask+"\n[TOOL RESULTS]\n" + stringifyLimited(results) +
-        "\nStop tool use now. Explain what you found and any remaining limitation. Mention any queued changes and wait for explicit approval.");
+      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results,pendingChanges:describePending(),limitReached:true}}) +
+        "\nStop tool use now. Explain what you found and any remaining limitation. Mention queued changes and wait for explicit approval.");
       return true;
     }
-    await submitPrompt("[RUSTUDIO TASK CONTEXT]\nOriginal request: "+activeTask+"\nRecent user instructions: "+stringifyLimited(recentUserMessages)+"\nPending changes: "+stringifyLimited(describePending())+"\n[TOOL RESULTS — JSON]\n" + stringifyLimited(results) +
-      "\nContinue the same task and preserve all constraints. If changes are queued, explain them clearly and wait for exact user approval. Do not issue further write calls. Otherwise continue with read-only investigation or return the final-answer JSON.");
+    await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
+      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Do not issue further write calls unless the user separately approves them.");
     return true;
   }
 
@@ -398,7 +406,7 @@
       busy=true;
       try {
         const outcome=await applyPendingChanges();
-        const feedback="[RUSTUDIO APPROVAL RESULT — JSON]\n"+stringifyLimited(outcome)+"\nVerify the approved changes by reading the affected objects back. Do not perform any additional writes without a new approval.";
+        const feedback="[RUSTUDIO_BRIDGE_APPROVAL_JSON]\n"+JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"approval_result",result:outcome}})+"\nVerify the approved changes by reading the affected objects back. Do not perform any additional writes without a new approval.";
         await submitPrompt(feedback);
       } catch(e){setStatus("Approval error: "+e.message);}
       finally{busy=false;}
