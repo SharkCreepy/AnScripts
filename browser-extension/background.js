@@ -51,7 +51,7 @@ async function callMcpTool(name,args) {
 async function connectRustudio(endpoint,token) {
   endpoint=String(endpoint||"").trim(); token=String(token||"").trim();
   if (!/^https?:\/\//i.test(endpoint)) throw new Error("Enter the full Rustudio MCP URL, including https:// or http://.");
-  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.2.3"}}});
+  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.2.4"}}});
   const sessionId=init.sessionId;
   const headers={"Content-Type":"application/json"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
   await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
