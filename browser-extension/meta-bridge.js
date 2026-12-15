@@ -29,7 +29,7 @@
 
   const sendRuntime = data => browser.runtime.sendMessage(data);
   function readConversationId() {
-    const match = location.pathname.match(/\\/prompt\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\\/|$)/i);
+    const match = location.pathname.match(/\/prompt\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/|$)/i);
     return match ? match[1] : null;
   }
   function resetConversationState() {
@@ -392,7 +392,14 @@
     } finally { busy = false; }
   }
 
-  function positionPanel() {\n    if(!panel || !status.isConnected) return;\n    const rect=status.getBoundingClientRect();\n    panel.style.left=Math.max(12,Math.min(window.innerWidth-372,rect.left))+"px";\n    panel.style.top=Math.min(window.innerHeight-230,rect.bottom+8)+"px";\n  }\n\n  function positionStatus() {
+  function positionPanel() {
+    if(!panel || !status.isConnected) return;
+    const rect=status.getBoundingClientRect();
+    panel.style.left=Math.max(12,Math.min(window.innerWidth-372,rect.left))+"px";
+    panel.style.top=Math.min(window.innerHeight-230,rect.bottom+8)+"px";
+  }
+
+  function positionStatus() {
     const composer=findComposer();
     if(!composer || !status.isConnected) return;
     const rect=composer.getBoundingClientRect();
@@ -405,7 +412,15 @@
 
   function mount() {
     // Render in the page layer, outside the chat composer DOM.
-    if(!status.isConnected) document.body.appendChild(status);\n    if(!panel) {\n      panel=document.createElement("div"); panel.id="rustudio-chat-panel";\n      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect a separate Rustudio MCP session to this Meta AI conversation. Other chats keep their own sessions.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect this chat</button></div><div class=\"hint\">Your endpoint and token are saved locally for easier setup. Each chat gets its own MCP session.</div>";\n      document.body.appendChild(panel);\n      panel.querySelector("[data-connect]").addEventListener("click",connectCurrentConversation);\n      panel.querySelector("[data-close]").addEventListener("click",()=>panel.dataset.open="false");\n    }\n    positionStatus(); positionPanel();
+    if(!status.isConnected) document.body.appendChild(status);
+    if(!panel) {
+      panel=document.createElement("div"); panel.id="rustudio-chat-panel";
+      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect a separate Rustudio MCP session to this Meta AI conversation. Other chats keep their own sessions.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect this chat</button></div><div class=\"hint\">Your endpoint and token are saved locally for easier setup. Each chat gets its own MCP session.</div>";
+      document.body.appendChild(panel);
+      panel.querySelector("[data-connect]").addEventListener("click",connectCurrentConversation);
+      panel.querySelector("[data-close]").addEventListener("click",()=>panel.dataset.open="false");
+    }
+    positionStatus(); positionPanel();
   }
 
   document.addEventListener("click", event => {
@@ -428,7 +443,19 @@
     inspectLatestAssistant();
   }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 
-  mount();\n  status.addEventListener("click",toggleConnectPanel);\n  window.addEventListener("resize",()=>{positionStatus();positionPanel();},{passive:true});
+  mount();
+  status.addEventListener("click",toggleConnectPanel);
+  window.addEventListener("resize",()=>{positionStatus();positionPanel();},{passive:true});
   window.addEventListener("scroll",positionStatus,{passive:true,capture:true});
-  conversationId=readConversationId();\n  refreshStatus();\n  setInterval(()=>{\n    const next=readConversationId();\n    if(next!==conversationId) {\n      conversationId=next; resetConversationState();\n      if(panel) panel.dataset.open="false";\n      refreshStatus();\n    }\n  },800);\n  setInterval(refreshStatus,15000);
+  conversationId=readConversationId();
+  refreshStatus();
+  setInterval(()=>{
+    const next=readConversationId();
+    if(next!==conversationId) {
+      conversationId=next; resetConversationState();
+      if(panel) panel.dataset.open="false";
+      refreshStatus();
+    }
+  },800);
+  setInterval(refreshStatus,15000);
 })();
