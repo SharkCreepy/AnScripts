@@ -98,12 +98,35 @@
     el.focus();
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
-      el.dispatchEvent(new Event("input", {bubbles:true}));
-    } else {
-      el.replaceChildren(document.createTextNode(value));
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      if (setter) setter.call(el, value);
+      else el.value = value;
       el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
+      el.dispatchEvent(new Event("change", {bubbles:true}));
+      return;
     }
+
+    // Meta AI uses a React-controlled contenteditable. Replacing its children
+    // directly changes the DOM but often leaves React's internal editor state
+    // untouched, especially in mobile Chromium. Select the editor contents and
+    // insert through the browser editing pipeline first.
+    try {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const inserted = document.execCommand("insertText", false, value);
+      if (inserted && readComposer(el).trim() === value.trim()) {
+        el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
+        return;
+      }
+    } catch (_) {}
+
+    // Fallback for editors that reject execCommand.
+    el.textContent = value;
+    el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
+    el.dispatchEvent(new Event("change", {bubbles:true}));
   }
 
   function sendButton(form) {
