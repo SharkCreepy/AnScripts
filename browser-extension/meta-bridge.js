@@ -334,7 +334,7 @@
     if (action === "call_tool") {
       payload.calls = [{
         tool: payload.tool || payload.name,
-        arguments: payload.arguments ?? payload.args ?? payload.input ?? {}
+        arguments: payload.arguments ?? payload.args ?? payload.input ?? payload.params ?? {}
       }];
     } else if (Array.isArray(payload.calls)) {
       payload.calls = payload.calls.map(call => ({
