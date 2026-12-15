@@ -72,8 +72,8 @@
     return /^(apply it|apply the change|apply this|yes apply|confirm apply|apply)$/i.test(text.trim());
   }
   function scriptQuery(text) {
-    const m = text.match(/(?:search|find|open|read|load|edit|fix|change|update|modify)(?:\s+for)?(?:\s+my)?\s+(.+?)\s+script\b/i);
-    if (m) return m[1].replace(/\b(the|a|an)\b/gi, "").trim();
+    const named = text.match(/\b(?:script|module|localscript)\s+(?:named|called)\s+["']?([^"'\n.!?]+)["']?/i);
+    if (named) return named[1].trim();
     return "";
   }
   function asksForScript(text) {
@@ -160,7 +160,7 @@
       .map(el => (el.innerText || "").trim()).filter(t => t.length > 40);
     if (!nodes.length) return;
     const reply = nodes[nodes.length - 1];
-    const match = reply.match(/\`\`\`(?:lua|luau)?\s*([\s\S]*?)\`\`\`/i);
+    const match = reply.match(/```(?:lua|luau)?\s*([\s\S]*?)```/i);
     if (match && match[1].trim().length > 20) {
       proposedSource = match[1].trim();
       proposedPath = activePath;
