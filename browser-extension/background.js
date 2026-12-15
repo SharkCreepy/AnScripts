@@ -40,21 +40,21 @@ async function callMcpTool(name,args) {
 async function connectRustudio(endpoint,token) {
   endpoint=String(endpoint||"").trim(); token=String(token||"").trim();
   if (!/^https?:\/\//i.test(endpoint)) throw new Error("Enter the full Rustudio MCP URL, including https:// or http://.");
-  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.1.7"}}});
+  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.2.0"}}});
   const sessionId=init.sessionId;
   const headers={"Content-Type":"application/json"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
   await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
   const listed=await rpc(endpoint,token,{jsonrpc:"2.0",id:2,method:"tools/list",params:{}},sessionId);
   const tools=listed.result.tools||[];
   if(!tools.length)throw new Error("Connected, but Rustudio returned no MCP tools.");
-  await browser.storage.local.set({rustudioMcp:{endpoint,token,sessionId:listed.sessionId,tools:tools.map(t=>({name:t.name,description:t.description||""})),connectedAt:Date.now()}});
+  await browser.storage.local.set({rustudioMcp:{endpoint,token,sessionId:listed.sessionId,tools:tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}}})),connectedAt:Date.now()}});
   return {connected:true,toolCount:tools.length,tools:tools.map(t=>t.name)};
 }
 
 browser.runtime.onMessage.addListener(message=>{
   if(!message||!message.type)return;
   if(message.type==="RUSTUDIO_MCP_CONNECT")return connectRustudio(message.endpoint,message.token).then(result=>({ok:true,...result})).catch(error=>({ok:false,error:error.message||"Connection failed"}));
-  if(message.type==="RUSTUDIO_MCP_STATUS")return browser.storage.local.get("rustudioMcp").then(({rustudioMcp})=>({connected:!!rustudioMcp?.sessionId&&!!rustudioMcp?.tools?.length,toolCount:rustudioMcp?.tools?.length||0,tools:rustudioMcp?.tools?.map(t=>t.name)||[]}));
+  if(message.type==="RUSTUDIO_MCP_STATUS")return browser.storage.local.get("rustudioMcp").then(({rustudioMcp})=>({connected:!!rustudioMcp?.sessionId&&!!rustudioMcp?.tools?.length,toolCount:rustudioMcp?.tools?.length||0,tools:rustudioMcp?.tools||[]}));
   if(message.type==="RUSTUDIO_MCP_DISCONNECT")return browser.storage.local.remove("rustudioMcp").then(()=>({ok:true,connected:false}));
   if(message.type==="RUSTUDIO_MCP_TOOL")return callMcpTool(message.name,message.args).then(result=>({ok:true,result})).catch(error=>({ok:false,error:error.message||"MCP call failed"}));
 });
