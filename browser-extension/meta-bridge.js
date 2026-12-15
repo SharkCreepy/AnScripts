@@ -14,6 +14,10 @@
   let busy = false;
   let bypass = false;
   let approvalGranted = false;
+  let pendingMutations = [];
+  let recentUserMessages = [];
+  let activeTask = "";
+  let executedCalls = new Map();
   let lastProcessed = "";
   let toolRounds = 0;
   let observerLock = false;
@@ -81,7 +85,33 @@
   }
 
   function isApproval(text) {
-    return /^(apply it|apply this|apply the changes?|yes,? apply|approve|confirm|go ahead and apply)$/i.test(text.trim());
+    return /^approve pending changes$/i.test(text.trim());
+  }
+
+  function isCancel(text) {
+    return /^(cancel pending changes|discard changes|don't apply|do not apply)$/i.test(text.trim());
+  }
+
+  function describePending() {
+    return pendingMutations.map((item,index) => ({
+      number:index+1,
+      tool:item.tool,
+      arguments:item.arguments
+    }));
+  }
+
+  async function applyPendingChanges() {
+    if (!pendingMutations.length) return {ok:false,error:"There are no pending changes to approve."};
+    const approved = pendingMutations.slice();
+    pendingMutations = [];
+    setStatus("Applying approved changes…");
+    const results=[];
+    for (const call of approved) {
+      const r=await sendRuntime({type:"RUSTUDIO_MCP_TOOL",name:call.tool,args:call.arguments});
+      results.push({tool:call.tool,ok:!!(r&&r.ok),result:r&&r.result,error:r&&r.error});
+      if (!r || !r.ok) break;
+    }
+    return {ok:true,approved:approved.length,results};
   }
 
   function protocolPrompt(userText) {
@@ -91,10 +121,11 @@
       description:t.description || "",
       inputSchema:t.inputSchema || {type:"object",properties:{}}
     }));
-    const approved = isApproval(userText);
-    approvalGranted = approved;
+    approvalGranted = false;
     return userText +
       "\n\n[RUSTUDIO JSON BRIDGE — INTERNAL TOOL PROTOCOL]\n" +
+      "PERSISTENT AGENT RULES: You are a general-purpose Roblox Studio engineering agent, not tied to any one game. Treat the latest user request as the active instruction and preserve its constraints throughout this task. Do not silently drop requested details. If a request is ambiguous, ask one focused clarification rather than guessing. " +
+      "ACTIVE TASK CONTEXT: " + JSON.stringify(activeTask) + "\nRECENT USER MESSAGES: " + JSON.stringify(recentUserMessages) + "\n" +
       "You can operate the connected Roblox Studio through the Rustudio tools listed in this JSON catalog. " +
       "Use them for relevant Roblox Studio tasks, including searching and reading scripts, inspecting instances, properties, UI, parts, and other supported objects. " +
       "Do not assume a particular game, script name, folder layout, or target. Discover the project structure and relevant objects with available search/tree tools. " +
@@ -187,12 +218,18 @@
     if (!toolInfo) return {ok:false,error:"Tool is not available: " + call.tool};
     const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");
     if (schemaError) return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
-    if (requiresApproval(toolInfo) && !approvalGranted)
-      return {ok:false,approval_required:true,error:"Blocked: this tool is not explicitly marked read-only. Ask the user to approve this specific change before calling it."};
-    if (requiresApproval(toolInfo)) approvalGranted = false;
+    const callKey=call.tool+":"+JSON.stringify(call.arguments);
+    if (executedCalls.has(callKey)) return executedCalls.get(callKey);
+    if (requiresApproval(toolInfo)) {
+      if (!pendingMutations.some(item=>item.key===callKey)) {
+        if (pendingMutations.length>=8) return {ok:false,error:"Approval queue is full. Ask the user to review fewer changes."};
+        pendingMutations.push({key:callKey,tool:call.tool,arguments:call.arguments});
+      }
+      return {ok:false,approval_required:true,error:"Queued for explicit user approval. Do not attempt another write. Explain the exact proposed changes to the user and tell them to type 'approve pending changes' only if they want these queued operations executed."};
+    }
     const r = await sendRuntime({type:"RUSTUDIO_MCP_TOOL",name:call.tool,args:call.arguments});
     if (!r || !r.ok) return {ok:false,error:r && r.error || "Rustudio tool failed."};
-    return {ok:true,result:r.result};
+    const outcome={ok:true,result:r.result}; executedCalls.set(callKey,outcome); return outcome;
   }
 
   async function processProtocolReply(node, raw, round) {
@@ -203,7 +240,7 @@
       node.textContent = message;
       node.style.display = "";
       lastProcessed = "";
-      setStatus("Rustudio connected");
+      setStatus(pendingMutations.length ? "Changes awaiting approval" : "Rustudio connected");
       return true;
     }
     if (!Array.isArray(payload.calls) || !payload.calls.length) return false;
@@ -215,8 +252,8 @@
     }
     toolRounds += 1;
     if (toolRounds >= MAX_TOOL_ROUNDS) {
-      await submitPrompt("[RUSTUDIO TOOL RESULTS]\n" + stringifyLimited(results) +
-        "\nStop tool use now. Explain what you found and any remaining limitation in normal language.");
+      await submitPrompt("[RUSTUDIO TASK CONTEXT]\\n"+activeTask+"\\n[TOOL RESULTS]\\n" + stringifyLimited(results) +
+        "\\nStop tool use now. Explain what you found and any remaining limitation. Mention any queued changes and wait for explicit approval.");
       return true;
     }
     await submitPrompt("[RUSTUDIO TOOL RESULTS — JSON]\n" + stringifyLimited(results) +
@@ -244,6 +281,29 @@
     if (busy || bypass) return;
     const userText = readComposer(composer).trim();
     if (!userText || !connected) return;
+    if (isCancel(userText)) {
+      pendingMutations=[]; setStatus("Pending changes discarded");
+      if(event){event.preventDefault();event.stopImmediatePropagation();}
+      writeComposer(composer,"The pending Rustudio changes are cancelled. Do not apply them.");
+      bypass=true; const cancelButton=sendButton(form); if(cancelButton)cancelButton.click();
+      setTimeout(()=>{bypass=false;},1200); return;
+    }
+    if (isApproval(userText)) {
+      if(event){event.preventDefault();event.stopImmediatePropagation();}
+      if(!pendingMutations.length){setStatus("No pending changes");return;}
+      busy=true;
+      try {
+        const outcome=await applyPendingChanges();
+        const feedback="[RUSTUDIO APPROVAL RESULT — JSON]\\n"+stringifyLimited(outcome)+"\\nVerify the approved changes by reading the affected objects back. Do not perform any additional writes without a new approval.";
+        await submitPrompt(feedback);
+      } catch(e){setStatus("Approval error: "+e.message);}
+      finally{busy=false;}
+      return;
+    }
+    recentUserMessages.push(userText);
+    if(recentUserMessages.length>8) recentUserMessages.shift();
+    activeTask=userText;
+    executedCalls.clear();
     busy = true;
     toolRounds = 0;
     lastProcessed = "";
