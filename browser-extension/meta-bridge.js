@@ -29,9 +29,38 @@
   const MAX_RESULT_CHARS = 60000;
 
   const sendRuntime = data => browser.runtime.sendMessage(data);
+  function makeConversationUuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === "x" ? r : (r & 3 | 8)).toString(16);
+    });
+  }
+
   function readConversationId() {
-    const match = location.pathname.match(/\/prompt\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/|$)/i);
-    return match ? match[1] : null;
+    // Meta AI has used more than one URL shape. First accept a UUID anywhere
+    // in the current URL, not only /prompt/<uuid>.
+    const match = location.href.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    if (match) return match[0].toLowerCase();
+
+    // If Meta AI keeps the conversation ID in app state rather than the URL,
+    // assign a stable per-tab ID for this conversation URL. The background
+    // worker requires a UUID to isolate MCP sessions; returning null made the
+    // toolbar look globally connected while every tool call was rejected.
+    const key = "rustudioMetaConversation:" + location.href;
+    try {
+      let id = sessionStorage.getItem(key);
+      if (!id) {
+        id = makeConversationUuid();
+        sessionStorage.setItem(key, id);
+      }
+      return id;
+    } catch (_) {
+      if (!window.__rustudioFallbackConversationId) {
+        window.__rustudioFallbackConversationId = makeConversationUuid();
+      }
+      return window.__rustudioFallbackConversationId;
+    }
   }
   function resetConversationState() {
     stopResponseObserver();
