@@ -3,7 +3,7 @@
   window.__rustudioMetaChatInstalled = true;
 
   const style = document.createElement("style");
-  style.textContent = "#rustudio-chat-status{position:fixed;z-index:2147483646;display:flex;align-items:center;gap:9px;box-sizing:border-box;padding:9px 13px;border:1px solid rgba(148,163,184,.24);border-radius:13px;background:rgba(20,22,27,.96);color:#f3f4f6;box-shadow:0 5px 22px rgba(0,0,0,.24);font:12px/1.2 system-ui,sans-serif;backdrop-filter:blur(14px);pointer-events:none}#rustudio-chat-status i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.13)}#rustudio-chat-status[data-on=true] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}#rustudio-chat-status span{font-weight:600;white-space:nowrap}#rustudio-chat-status small{margin-left:auto;color:#a1a1aa;font-size:11px;white-space:nowrap}";
+  style.textContent = "#rustudio-chat-status{position:fixed;z-index:2147483646;display:flex;align-items:center;gap:9px;box-sizing:border-box;padding:9px 13px;border:1px solid rgba(148,163,184,.24);border-radius:13px;background:rgba(20,22,27,.97);color:#f3f4f6;box-shadow:0 5px 22px rgba(0,0,0,.24);font:12px/1.2 system-ui,sans-serif;backdrop-filter:blur(14px);cursor:pointer;pointer-events:auto}#rustudio-chat-status i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.13)}#rustudio-chat-status[data-on=true] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}#rustudio-chat-status span{font-weight:600;white-space:nowrap}#rustudio-chat-status small{margin-left:auto;color:#a1a1aa;font-size:11px;white-space:nowrap}#rustudio-chat-panel{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;width:min(360px,calc(100vw - 24px));padding:15px;border:1px solid rgba(148,163,184,.25);border-radius:14px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.4 system-ui,sans-serif}#rustudio-chat-panel[data-open=true]{display:block}#rustudio-chat-panel strong{display:block;margin-bottom:5px;font-size:14px}#rustudio-chat-panel p{margin:0 0 11px;color:#a1a1aa;font-size:12px}#rustudio-chat-panel input{display:block;box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #3f424b;border-radius:8px;background:#101116;color:#fff;font:13px system-ui}#rustudio-chat-panel button{padding:9px 12px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:650}#rustudio-chat-panel button:disabled{opacity:.45}#rustudio-chat-panel .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}#rustudio-chat-panel .secondary{background:#30333b;color:#eee}#rustudio-chat-panel .hint{margin-top:9px;font-size:11px;color:#a1a1aa}";
   document.documentElement.appendChild(style);
 
   const status = document.createElement("div");
@@ -11,6 +11,8 @@
   status.innerHTML = "<i></i><span>Rustudio disconnected</span><small>AI agent</small>";
 
   let connected = false;
+  let conversationId = null;
+  let panel = null;
   let busy = false;
   let bypass = false;
   let approvalGranted = false;
@@ -26,20 +28,58 @@
   const MAX_RESULT_CHARS = 60000;
 
   const sendRuntime = data => browser.runtime.sendMessage(data);
+  function readConversationId() {
+    const match = location.pathname.match(/\\/prompt\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\\/|$)/i);
+    return match ? match[1] : null;
+  }
+  function resetConversationState() {
+    pendingMutations=[]; recentUserMessages=[]; activeTask=""; executedCalls.clear();
+    inspectedToolSchemas=new Set(); lastProcessed=""; toolRounds=0; busy=false;
+  }
+  async function toggleConnectPanel() {
+    if (!panel) return;
+    if (!conversationId) {
+      setStatus("Open a chat to connect");
+      return;
+    }
+    const opening=panel.dataset.open!=="true";
+    panel.dataset.open=opening?"true":"false";
+    if (opening) {
+      const settings=await sendRuntime({type:"RUSTUDIO_MCP_SETTINGS"});
+      panel.querySelector('[data-endpoint]').value=settings?.settings?.endpoint||"";
+      panel.querySelector('[data-token]').value=settings?.settings?.token||"";
+      positionPanel();
+    }
+  }
+  async function connectCurrentConversation() {
+    if (!conversationId) return;
+    const button=panel.querySelector('[data-connect]');
+    const endpoint=panel.querySelector('[data-endpoint]').value.trim();
+    const token=panel.querySelector('[data-token]').value.trim();
+    button.disabled=true; button.textContent="Connecting…";
+    try {
+      const result=await sendRuntime({type:"RUSTUDIO_MCP_CONNECT",conversationId,endpoint,token});
+      if(!result?.ok) throw new Error(result?.error||"Connection failed.");
+      panel.dataset.open="false";
+      await refreshStatus();
+    } catch(error) {
+      panel.querySelector('[data-error]').textContent=error.message||"Connection failed.";
+    } finally { button.disabled=false; button.textContent="Connect this chat"; }
+  }
   const setStatus = value => { const label=status.querySelector("span"); if(label) label.textContent=value; };
 
   async function refreshStatus() {
     try {
-      const r = await sendRuntime({type:"RUSTUDIO_MCP_STATUS"});
+      const r = conversationId ? await sendRuntime({type:"RUSTUDIO_MCP_STATUS",conversationId}) : {connected:false,tools:[]};
       connected = !!(r && r.connected);
       status.dataset.on = connected ? "true" : "false";
-      if (!busy) setStatus(connected ? "Rustudio connected" : "Rustudio disconnected");
+      if (!busy) setStatus(!conversationId ? "Open a Meta AI chat" : connected ? "Rustudio connected · this chat" : "Connect Rustudio · this chat");
       window.__rustudioTools = r && r.tools || [];
       const meta=status.querySelector("small"); if(meta) meta.textContent=(window.__rustudioTools.length||0)+" tools";
     } catch (_) {
       connected = false;
       status.dataset.on = "false";
-      if (!busy) setStatus("Rustudio disconnected");
+      if (!busy) setStatus(conversationId ? "Rustudio disconnected" : "Open a Meta AI chat");
       window.__rustudioTools = [];
       const meta=status.querySelector("small"); if(meta) meta.textContent="AI agent";
     }
@@ -111,7 +151,7 @@
     const results=[];
     for (let i=0;i<approved.length;i++) {
       const call=approved[i];
-      const r=await sendRuntime({type:"RUSTUDIO_MCP_TOOL",name:call.tool,args:call.arguments});
+      const r=await sendRuntime({type:"RUSTUDIO_MCP_TOOL",conversationId,name:call.tool,args:call.arguments});
       results.push({tool:call.tool,ok:!!(r&&r.ok),result:r&&r.result,error:r&&r.error});
       if (!r || !r.ok) {
         pendingMutations=approved.slice(i+1);
@@ -229,7 +269,7 @@
       }
       return {ok:false,approval_required:true,error:"Queued for explicit user approval. Do not attempt another write. Explain the exact proposed changes to the user and tell them to type 'approve pending changes' only if they want these queued operations executed."};
     }
-    const r = await sendRuntime({type:"RUSTUDIO_MCP_TOOL",name:call.tool,args:call.arguments});
+    const r = await sendRuntime({type:"RUSTUDIO_MCP_TOOL",conversationId,name:call.tool,args:call.arguments});
     if (!r || !r.ok) return {ok:false,error:r && r.error || "Rustudio tool failed."};
     const outcome={ok:true,result:r.result}; executedCalls.set(callKey,outcome); return outcome;
   }
@@ -263,7 +303,7 @@
       node.textContent = message;
       node.style.display = "";
       lastProcessed = "";
-      setStatus(pendingMutations.length ? "Changes awaiting approval" : "Rustudio connected");
+      setStatus(pendingMutations.length ? "Changes awaiting approval" : "Rustudio connected · this chat");
       return true;
     }
     if (!Array.isArray(payload.calls) || !payload.calls.length) return false;
@@ -352,7 +392,7 @@
     } finally { busy = false; }
   }
 
-  function positionStatus() {
+  function positionPanel() {\n    if(!panel || !status.isConnected) return;\n    const rect=status.getBoundingClientRect();\n    panel.style.left=Math.max(12,Math.min(window.innerWidth-372,rect.left))+"px";\n    panel.style.top=Math.min(window.innerHeight-230,rect.bottom+8)+"px";\n  }\n\n  function positionStatus() {
     const composer=findComposer();
     if(!composer || !status.isConnected) return;
     const rect=composer.getBoundingClientRect();
@@ -365,8 +405,7 @@
 
   function mount() {
     // Render in the page layer, outside the chat composer DOM.
-    if(!status.isConnected) document.body.appendChild(status);
-    positionStatus();
+    if(!status.isConnected) document.body.appendChild(status);\n    if(!panel) {\n      panel=document.createElement("div"); panel.id="rustudio-chat-panel";\n      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect a separate Rustudio MCP session to this Meta AI conversation. Other chats keep their own sessions.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect this chat</button></div><div class=\"hint\">Your endpoint and token are saved locally for easier setup. Each chat gets its own MCP session.</div>";\n      document.body.appendChild(panel);\n      panel.querySelector("[data-connect]").addEventListener("click",connectCurrentConversation);\n      panel.querySelector("[data-close]").addEventListener("click",()=>panel.dataset.open="false");\n    }\n    positionStatus(); positionPanel();
   }
 
   document.addEventListener("click", event => {
@@ -389,9 +428,7 @@
     inspectLatestAssistant();
   }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 
-  mount();
-  window.addEventListener("resize",positionStatus,{passive:true});
+  mount();\n  status.addEventListener("click",toggleConnectPanel);\n  window.addEventListener("resize",()=>{positionStatus();positionPanel();},{passive:true});
   window.addEventListener("scroll",positionStatus,{passive:true,capture:true});
-  refreshStatus();
-  setInterval(refreshStatus,15000);
+  conversationId=readConversationId();\n  refreshStatus();\n  setInterval(()=>{\n    const next=readConversationId();\n    if(next!==conversationId) {\n      conversationId=next; resetConversationState();\n      if(panel) panel.dataset.open="false";\n      refreshStatus();\n    }\n  },800);\n  setInterval(refreshStatus,15000);
 })();
