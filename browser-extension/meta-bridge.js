@@ -415,14 +415,25 @@
 
   function startResponseObserver() {
     if (responseObserver) return;
-    const chatRoot = document.querySelector("main") || document.querySelector('[role="main"]');
+    // Observe the page shell only while a Rustudio task is active. Meta AI's
+    // mobile response nodes can render outside <main>, so observing main alone
+    // can silently miss the tool-call JSON. Ignore our own status/panel changes
+    // and coalesce page mutations to avoid the old always-on observer freeze.
+    const chatRoot = document.body || document.documentElement;
     if (!chatRoot) return;
-    responseObserver = new MutationObserver(() => {
+    responseObserver = new MutationObserver(records => {
       if (!activeTask || observerScheduleTimer) return;
+      const hasChatMutation = records.some(record => {
+        const target = record.target && (record.target.nodeType === 1
+          ? record.target
+          : record.target.parentElement);
+        return target && !target.closest("#rustudio-chat-status, #rustudio-chat-panel, style, script");
+      });
+      if (!hasChatMutation) return;
       observerScheduleTimer = setTimeout(() => {
         observerScheduleTimer = null;
         if (activeTask) inspectLatestAssistant();
-      }, 1000);
+      }, 700);
     });
     responseObserver.observe(chatRoot, {childList:true, subtree:true, characterData:true});
   }
