@@ -583,8 +583,8 @@
       // read operations directly from the user's explicit task. This avoids
       // depending on the model pretending it has native tools. Only exact
       // read tools and an explicit game.* path are eligible here.
-      const explicitPath = activeTask.match(/\\b(game\\.[A-Za-z0-9_$.]+)\\b/i);
-      const wantsSource = /\\b(source|script|code|get_source)\\b/i.test(activeTask);
+      const explicitPath = activeTask.match(/\b(game\.[A-Za-z0-9_$.]+)\b/i);
+      const wantsSource = /\b(source|script|code|get_source)\b/i.test(activeTask);
       const directReadName = wantsSource ? "get_source" : "get_tree";
       const directReadTool = (window.__rustudioTools || []).find(t => t.name === directReadName);
       if (explicitPath && directReadTool && !executedCalls.has(directReadName+":"+JSON.stringify({path:explicitPath[1]}))) {
@@ -599,8 +599,8 @@
           setStatus("Rustudio reading "+explicitPath[1]+"…");
           const outcome = await executeTool({tool:directReadName,arguments:args});
           const resultEnvelope = {rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:directReadName,...outcome}]}};
-          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n"+JSON.stringify(resultEnvelope)+
-            "\\nInterpret this actual Rustudio result and answer the user's original request. Do not ask the user to paste the result.");
+          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n"+JSON.stringify(resultEnvelope)+
+            "\nInterpret this actual Rustudio result and answer the user's original request. Do not ask the user to paste the result.");
         } catch (e) {
           node.style.display = "";
           node.textContent = "Rustudio bridge could not execute the read request: "+e.message;
@@ -609,38 +609,16 @@
         return;
       }
 
-      // No safe deterministic dispatch matched. Ask the model once to emit
-      // a bridge envelope, with a concrete single-call example.
-      lastProcessed = raw;
-        protocolRetryUsed = true;
-        observerLock = true;
-        node.style.display = "none";
-        try {
-          const args = {path:treeTask[1]};
-          const schemaError = validateAgainstSchema(args, treeTool.inputSchema || {type:"object"}, "arguments");
-          if (schemaError) throw new Error("get_tree schema mismatch: " + schemaError);
-          setStatus("Rustudio reading " + treeTask[1] + "…");
-          const outcome = await executeTool({tool:"get_tree",arguments:args});
-          const resultEnvelope = {rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:"get_tree",...outcome}]}};
-          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n" + JSON.stringify(resultEnvelope) +
-            "\\nInterpret this actual Rustudio result and answer the user's original request. Do not ask the user to paste the result.");
-        } catch (e) {
-          node.style.display = "";
-          node.textContent = "Rustudio bridge could not execute the read-only tree request: " + e.message;
-          setStatus("Rustudio error");
-        } finally { observerLock = false; }
-        return;
-      }
-
+      // No deterministic read matched. Give Meta AI one concise retry.
       lastProcessed = raw;
       protocolRetryUsed = true;
       observerLock = true;
       try {
         const directory = (window.__rustudioTools || []).map(t => ({name:t.name,description:t.description || "",readOnly:t.annotations?.readOnlyHint === true}));
         setStatus("Retrying tool hand-off…");
-        await submitPrompt(`[RUSTUDIO_BRIDGE_RETRY_JSON]
-${JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"retry_tool_handoff",task:activeTask,toolDirectory:directory}})}
-Your previous answer did not issue a tool request. Do not ask the user to paste scripts, copy JSON, reconnect, or run commands manually. Select a relevant read-only tool and request its schema using exactly {"rustudio":{"version":1,"action":"inspect_tools","tools":["exact_tool_name"]}}. Continue the original task. If no suitable tool exists, explain the missing capability.`);
+        await submitPrompt("[RUSTUDIO_BRIDGE_RETRY_JSON]\n" +
+          JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"retry_tool_handoff",task:activeTask,toolDirectory:directory}}) +
+          "\nYou must issue a plain JSON Rustudio bridge tool request now. Do not claim you lack native tools; the browser extension executes the JSON. For one tool, use {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_tool_name\",\"params\":{}}}. Use only a tool and parameters from the supplied directory. Return only JSON.");
       } catch (e) { setStatus("Bridge hand-off failed"); }
       finally { observerLock = false; }
       return;
