@@ -60,15 +60,14 @@ test("connection bootstraps once per chat and ordinary messages are not rewritte
 });
 
 
-test("handoffs use the live composer and preserve unrelated drafts", () => {
+test("mobile handoff uses a prepared message and never edits Meta AI's composer", () => {
   const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\n  function isApproval(", start);
+  const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /const composer = findComposer\(preferredComposer\)/);
-  assert.match(handoff, /Your draft was left untouched/);
-  assert.match(handoff, /The full result remains in the Rustudio console/);
-  assert.match(handoff, /JSON prepared in the mobile composer/);
-  assert.doesNotMatch(handoff, /draftBeforeHandoff/);
+  assert.match(handoff, /pendingHandoffValue = value/);
+  assert.match(handoff, /data-handoff/);
+  assert.match(handoff, /copy and paste into Meta AI/);
+  assert.doesNotMatch(handoff, /findComposer|writeComposer|invokeReactHandler|KeyboardEvent/);
 });
 
 test("mobile composer detection supports active and provider-specific editor types", () => {
@@ -98,25 +97,18 @@ test("normal Rustudio tasks preserve native send and leave the response observer
 });
 
 
-test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", () => {
-  assert.match(source, /allowFocusedEmpty:true/);
-  assert.match(source, /Your draft was left untouched/);
-  assert.match(source, /JSON prepared in the mobile composer/);
-  assert.match(source, /The full result remains in the Rustudio console/);
+test("one-time bootstrap and result handoffs are queued for explicit copy/paste", () => {
+  assert.match(source, /buildConnectionBootstrap\(\)/);
+  assert.match(source, /pendingHandoffValue = value/);
+  assert.match(source, /Copy message for Meta AI/);
 });
 
-
-test("mobile handoff only prepares JSON and never attempts automatic sending", () => {
+test("mobile handoff does not click Meta AI controls or inject composer text", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /writeComposer\(composer, value\)/);
-  assert.match(handoff, /JSON is ready in Meta AI/);
-  assert.match(handoff, /Tap Meta AI's own Send button/);
-  assert.doesNotMatch(handoff, /findMobileSendButton\(composer\)/);
-  assert.doesNotMatch(handoff, /invokeReactHandler/);
-  assert.doesNotMatch(handoff, /sendButton\.click\(\)/);
-  assert.doesNotMatch(handoff, /KeyboardEvent|requestSubmit/);
+  assert.doesNotMatch(handoff, /findComposer|writeComposer|findMobileSendButton|invokeReactHandler|sendButton\.click|KeyboardEvent/);
+  assert.match(handoff, /return \{accepted:false,queued:true\}/);
 });
 
 test("connection bootstrap carries a detectable marker for send confirmation", () => {
@@ -201,29 +193,9 @@ test("mobile handoff prepares JSON without attempting automatic sending", () => 
   assert.doesNotMatch(handoff, /KeyboardEvent|requestSubmit/);
 });
 
-test("mobile handoff preserves drafts and returns a queued result", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /Your draft was left untouched/);
-  assert.match(handoff, /JSON prepared in the mobile composer/);
-  assert.match(handoff, /return \{accepted:false,queued:true\}/);
-  assert.doesNotMatch(handoff, /Date\.now\(\) \+ 90000/);
-});
-
-test("native textarea handoff uses the native setter and input events", () => {
-  const start = source.indexOf("function writeComposer(");
-  const end = source.indexOf("\n\n  let handoffInFlight", start);
-  const writer = source.slice(start, end);
-  assert.match(writer, /Object\.getOwnPropertyDescriptor\(proto, "value"\)\?\.set/);
-  assert.match(writer, /setter\.call\(el, target\)/);
-  assert.match(writer, /new InputEvent\("beforeinput"/);
-  assert.match(writer, /new InputEvent\("input"/);
-  assert.match(writer, /new Event\("change"/);
-});
-
-test("result console exposes a one-tap JSON copy action", () => {
+test("result and pending handoff messages have separate copy controls", () => {
   assert.match(source, /data-copy-result/);
+  assert.match(source, /data-copy-handoff/);
   assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
-  assert.match(source, /Execution result JSON copied to clipboard/);
+  assert.match(source, /Message copied\. Paste it into Meta AI and tap Send\./);
 });
