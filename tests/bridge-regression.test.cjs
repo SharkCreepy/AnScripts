@@ -60,18 +60,16 @@ test("connection bootstraps once per chat and ordinary messages are not rewritte
 });
 
 
-test("handoffs always use the current composer and refuse to overwrite focused drafts", () => {
+test("handoffs use the live composer and preserve unrelated drafts", () => {
   const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\n  function protocolPrompt(", start);
+  const end = source.indexOf("\n  function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /let composer = findComposer\(preferredComposer\)/);
-  assert.doesNotMatch(handoff, /preferredComposer && preferredComposer\.isConnected/);
-  assert.match(handoff, /JSON results are queued safely until the current draft is sent or cleared/);
-  assert.match(handoff, /The JSON result is preserved in the Rustudio console/);
-  assert.match(handoff, /draftBeforeHandoff !== "" && draftBeforeHandoff !== expected/);
-  assert.doesNotMatch(handoff, /You are typing in the chat\. Your draft was left untouched/);
+  assert.match(handoff, /const composer = findComposer\(preferredComposer\)/);
+  assert.match(handoff, /Your draft was left untouched/);
+  assert.match(handoff, /The full result remains in the Rustudio console/);
+  assert.match(handoff, /JSON prepared in the mobile composer/);
+  assert.doesNotMatch(handoff, /draftBeforeHandoff/);
 });
-
 
 test("mobile composer detection supports active and provider-specific editor types", () => {
   const start = source.indexOf("function findComposer(");
