@@ -39,7 +39,59 @@
   @media(prefers-reduced-motion:reduce){#rustudio-chat-status,#rustudio-tool-launcher,#rustudio-tool-console,#rustudio-tool-console button,#rustudio-tool-console .rt-head strong,#rustudio-tool-console .rt-risk{animation:none!important;transition:none!important}}
   `;
 
+
+  style.textContent += `
+  @keyframes rt-gradient-flow{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+  @keyframes rt-soft-pulse{0%,100%{box-shadow:0 0 0 1px rgba(34,197,94,.12),0 12px 38px rgba(0,0,0,.35)}50%{box-shadow:0 0 0 1px rgba(255,255,255,.22),0 12px 42px rgba(34,197,94,.16)}}
+  #rustudio-tool-launcher{border:1px solid transparent;background:linear-gradient(#101713,#101713) padding-box,linear-gradient(115deg,#16a34a,#f8fafc,#22c55e,#bbf7d0) border-box;background-size:100% 100%,260% 260%;animation:rt-gradient-flow 7s ease infinite;color:#f8fafc;box-shadow:0 0 22px rgba(34,197,94,.18);transition:transform .2s ease,box-shadow .2s ease}
+  #rustudio-tool-launcher:hover{transform:translateY(-2px);box-shadow:0 0 28px rgba(34,197,94,.32)}
+  #rustudio-chat-status{border-color:rgba(74,222,128,.38);background:linear-gradient(120deg,rgba(8,24,16,.97),rgba(22,27,25,.97),rgba(245,255,248,.12));background-size:220% 220%;animation:rt-gradient-flow 12s ease infinite}
+  #rustudio-tool-console{border:1px solid transparent;background:linear-gradient(145deg,#0b120e 0%,#111a15 48%,#17191d 100%) padding-box,linear-gradient(135deg,#16a34a,#f8fafc,#4ade80,#166534) border-box;box-shadow:0 18px 60px rgba(0,0,0,.55),0 0 30px rgba(34,197,94,.12);animation:rt-soft-pulse 5s ease-in-out infinite}
+  #rustudio-tool-console .rt-head{padding-bottom:12px;border-bottom:1px solid rgba(134,239,172,.2)}
+  #rustudio-tool-console .rt-head strong{background:linear-gradient(100deg,#4ade80,#fff,#bbf7d0);background-size:220% auto;background-clip:text;-webkit-background-clip:text;color:transparent;animation:rt-gradient-flow 8s linear infinite}
+  #rustudio-tool-console select:focus,#rustudio-tool-console textarea:focus{outline:none;border-color:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.13)}
+  #rustudio-tool-console .rt-actions button:first-child{color:#06130a;background:linear-gradient(110deg,#4ade80,#fff,#86efac);background-size:220% 220%;animation:rt-gradient-flow 8s ease infinite}
+  #rustudio-tool-console .rt-quiet{border:1px solid rgba(134,239,172,.18);transition:background .18s ease,border-color .18s ease}
+  #rustudio-tool-console .rt-quiet:hover{background:#183323;border-color:rgba(134,239,172,.55)}
+  #rustudio-tool-console .rt-log{border-color:rgba(134,239,172,.2);background:rgba(4,12,8,.35)}
+  #rustudio-tool-console .rt-log-row{transition:background .18s ease}
+  #rustudio-tool-console .rt-log-row:hover{background:rgba(34,197,94,.07)}
+  #rustudio-tool-console pre.rustudio-json-block{position:relative;border:1px solid transparent!important;border-radius:12px!important;background:linear-gradient(135deg,rgba(5,25,14,.98),rgba(12,22,18,.98),rgba(25,38,31,.98)) padding-box,linear-gradient(115deg,#16a34a,#fff,#4ade80,#166534) border-box!important;background-size:100% 100%,260% 260%!important;animation:rt-gradient-flow 8s ease infinite!important;color:#f0fdf4!important;box-shadow:0 0 24px rgba(34,197,94,.13),inset 0 1px rgba(255,255,255,.08)!important}
+  #rustudio-tool-console pre.rustudio-json-block code,.rustudio-json-block code{color:#f0fdf4!important}
+  pre.rustudio-json-block{white-space:pre!important}
+  @media(prefers-reduced-motion:reduce){#rustudio-tool-launcher,#rustudio-chat-status,#rustudio-tool-console,#rustudio-tool-console .rt-head strong,#rustudio-tool-console .rt-actions button:first-child,pre.rustudio-json-block{animation:none!important;transition:none!important}}
+  `;
+
   document.documentElement.appendChild(style);
+
+  function highlightRustudioJsonBlocks(root=document) {
+    const blocks=root.querySelectorAll ? root.querySelectorAll("pre, [role='presentation']") : [];
+    for(const block of blocks) {
+      if(block.classList.contains("rustudio-json-block")) continue;
+      const value=String(block.innerText||block.textContent||"").trim();
+      if(value.length>120000 || !value.includes('"rustudio"') || !value.includes('"protocol"') || !value.startsWith("{")) continue;
+      try {
+        const parsed=JSON.parse(value);
+        if(parsed && parsed.rustudio && parsed.rustudio.protocol==="rustudio-bridge") block.classList.add("rustudio-json-block");
+      } catch(_) {
+        if(value.includes('"rustudio"') && value.includes('"rustudio-bridge"')) block.classList.add("rustudio-json-block");
+      }
+    }
+  }
+  highlightRustudioJsonBlocks();
+  const rustudioJsonObserver=new MutationObserver(records=>{
+    for(const record of records) {
+      if(record.type==="childList" || record.type==="characterData") {
+        const target=record.target.nodeType===1?record.target:record.target.parentElement;
+        if(target) {
+          if(target.matches?.("pre,[role='presentation']")) highlightRustudioJsonBlocks(target.parentElement||document);
+          else highlightRustudioJsonBlocks(target);
+        }
+      }
+    }
+  });
+  rustudioJsonObserver.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+
 
   const launcher = document.createElement("button");
   launcher.id = "rustudio-tool-launcher";
