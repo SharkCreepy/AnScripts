@@ -298,17 +298,34 @@
     pendingMutations = [];
     renderApprovalUI();
     setStatus("Applying approved changes…");
+    recordExecutionEvent("approval batch","extension","running",approved.length+" approved operation(s) are being sent to Rustudio.");
     const results=[];
     for (let i=0;i<approved.length;i++) {
       const call=approved[i];
-      const r=await sendRuntime({type:"RUSTUDIO_MCP_TOOL",conversationId,name:call.tool,args:call.arguments});
-      results.push({tool:call.tool,ok:!!(r&&r.ok),result:r&&r.result,error:r&&r.error});
-      if (!r || !r.ok) {
-        pendingMutations=approved.slice(i+1);
+      recordExecutionEvent("approved MCP request",call.tool,"running","User approved this operation; sending it to Rustudio.");
+      try {
+        const r=await sendRuntime({type:"RUSTUDIO_MCP_TOOL",conversationId,name:call.tool,args:call.arguments});
+        if (!r || !r.ok) {
+          const error=r&&r.error||"Rustudio tool failed without an error message.";
+          results.push({tool:call.tool,ok:false,error});
+          recordExecutionEvent("approved MCP response",call.tool,"error",error);
+          pendingMutations=approved.slice(i);
+          break;
+        }
+        results.push({tool:call.tool,ok:true,result:r.result});
+        recordExecutionEvent("approved MCP response",call.tool,"success","Rustudio confirmed the operation.");
+      } catch(error) {
+        const message=error&&error.message||String(error);
+        results.push({tool:call.tool,ok:false,error:message});
+        recordExecutionEvent("approved MCP transport",call.tool,"error",message);
+        pendingMutations=approved.slice(i);
         break;
       }
     }
-    return {ok:true,approved:approved.length,results,remaining:pendingMutations.length};
+    renderApprovalUI();
+    const succeeded=results.filter(item=>item.ok).length;
+    recordExecutionEvent("approval batch","extension",pendingMutations.length?"partial":"complete",succeeded+" of "+approved.length+" approved operation(s) succeeded; "+pendingMutations.length+" remain queued.");
+    return {ok:results.every(item=>item.ok),approved:approved.length,results,remaining:pendingMutations.length};
   }
 
   function protocolPrompt(userText) {
