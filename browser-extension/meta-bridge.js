@@ -606,37 +606,21 @@
     return false;
   }
 
+  let pendingHandoffValue = "";
   async function submitPrompt(value, expectedDraft = "", preferredComposer = null, options = {}) {
     value = String(value == null ? "" : value);
     if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit.");
-    if (handoffInFlight) throw new Error("A JSON handoff is already being prepared.");
-    handoffInFlight = true;
-    bypass = true;
-    try {
-      // Mobile-first manual handoff. Do not guess Meta AI's private Send
-      // control, invoke React internals, or synthesize Enter.
-      const composer = findComposer(preferredComposer);
-      if (!composer) throw new Error("Meta AI composer not found. Open the chat composer and retry.");
-      const expected = String(expectedDraft || "").trim();
-      const current = readComposer(composer).trim();
-      if (current && current !== expected && current !== value.trim()) {
-        throw new Error("Your draft was left untouched. Send or clear it before preparing the Rustudio JSON.");
-      }
-      captureAssistantBaseline();
-      writeComposer(composer, value);
-      if (readComposer(composer).trim() !== value.trim()) {
-        throw new Error("Meta AI did not retain the JSON in its composer. The full result remains in the Rustudio console.");
-      }
-      recordExecutionEvent("mobile send",platformName,"waiting",
-        "JSON is ready in Meta AI. Tap Meta AI's own Send button; the bridge will process the next assistant reply.");
-      recordExecutionEvent("result handoff",platformName,"waiting",
-        "JSON prepared in the mobile composer. No automatic click or keyboard event was attempted.");
-      setStatus("JSON ready · tap Meta AI Send");
-      return {accepted:false,queued:true};
-    } finally {
-      handoffInFlight = false;
-      setTimeout(() => { bypass = false; }, 350);
-    }
+    // Mobile copy/paste handoff: do not write into Meta AI's controlled
+    // textarea. A real user paste updates the provider's state reliably.
+    pendingHandoffValue = value;
+    mountToolConsole();
+    const handoffView = toolConsole.querySelector("[data-handoff]");
+    if (handoffView) handoffView.textContent = value;
+    toolConsole.dataset.open = "true";
+    recordExecutionEvent("mobile handoff",platformName,"waiting",
+      "JSON is ready below. Tap Copy message, paste it into Meta AI, then tap Meta AI's Send button.");
+    setStatus("JSON ready · copy and paste into Meta AI");
+    return {accepted:false,queued:true};
   }
 
   function isApproval(text) {
@@ -1646,12 +1630,13 @@
   function mountToolConsole() {
     if(toolConsole) return;
     toolConsole=document.createElement("section"); toolConsole.id="rustudio-tool-console";
-    toolConsole.innerHTML='<header class="rt-head"><div><strong>Rustudio tools</strong><p class="muted" data-tool-state>Loading live tools…</p></div><button class="rt-quiet" data-close aria-label="Close tool console">Close</button></header><label for="rt-tool">Tool</label><select id="rt-tool" data-tool></select><p class="rt-description" data-description></p><p class="rt-risk" data-risk></p><label for="rt-args">Arguments <span class="muted">JSON</span></label><textarea id="rt-args" data-args spellcheck="false" autocapitalize="off">{}</textarea><details><summary>View input schema</summary><pre data-schema></pre></details><div class="rt-actions"><button data-run>Run tool</button><button class="rt-quiet" data-clear>Clear output</button></div><label>Execution result</label><pre data-result>Choose a tool to view its arguments and run it directly against Rustudio.</pre><button class="rt-quiet" data-copy-result>Copy result JSON</button><div class="rt-log-heading"><label>Execution activity <span class="muted">latest 20</span></label><button class="rt-quiet" data-clear-log>Clear log</button></div><div class="rt-log" data-log aria-live="polite"></div>';
+    toolConsole.innerHTML='<header class="rt-head"><div><strong>Rustudio tools</strong><p class="muted" data-tool-state>Loading live tools…</p></div><button class="rt-quiet" data-close aria-label="Close tool console">Close</button></header><label for="rt-tool">Tool</label><select id="rt-tool" data-tool></select><p class="rt-description" data-description></p><p class="rt-risk" data-risk></p><label for="rt-args">Arguments <span class="muted">JSON</span></label><textarea id="rt-args" data-args spellcheck="false" autocapitalize="off">{}</textarea><details><summary>View input schema</summary><pre data-schema></pre></details><div class="rt-actions"><button data-run>Run tool</button><button class="rt-quiet" data-clear>Clear output</button></div><label>Execution result</label><pre data-result>Choose a tool to view its arguments and run it directly against Rustudio.</pre><button class="rt-quiet" data-copy-result>Copy result JSON</button><label>Message for Meta AI</label><pre data-handoff>Waiting for a bridge message.</pre><button class="rt-quiet" data-copy-handoff>Copy message for Meta AI</button><div class="rt-log-heading"><label>Execution activity <span class="muted">latest 20</span></label><button class="rt-quiet" data-clear-log>Clear log</button></div><div class="rt-log" data-log aria-live="polite"></div>';
     document.body.appendChild(toolConsole);
     toolConsole.querySelector("[data-close]").addEventListener("click",()=>toolConsole.dataset.open="false");
     toolConsole.querySelector("[data-tool]").addEventListener("change",updateToolArguments);
     toolConsole.querySelector("[data-clear]").addEventListener("click",()=>{toolConsole.querySelector("[data-result]").textContent="Output cleared.";});
     toolConsole.querySelector("[data-copy-result]").addEventListener("click",async()=>{const value=toolConsole.querySelector("[data-result]").textContent||"";try{await navigator.clipboard.writeText(value);recordExecutionEvent("result JSON","Rustudio","success","Execution result JSON copied to clipboard.");}catch(_){const field=document.createElement("textarea");field.value=value;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();let copied=false;try{copied=document.execCommand("copy");}catch(__){}field.remove();recordExecutionEvent("result JSON","Rustudio",copied?"success":"error",copied?"Execution result JSON copied to clipboard.":"Clipboard unavailable; select and copy the JSON from Execution result.");}});
+    toolConsole.querySelector("[data-copy-handoff]").addEventListener("click",async()=>{const value=pendingHandoffValue||toolConsole.querySelector("[data-handoff]").textContent||"";let copied=false;try{await navigator.clipboard.writeText(value);copied=true;}catch(_){const field=document.createElement("textarea");field.value=value;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();try{copied=document.execCommand("copy");}catch(__){}field.remove();}recordExecutionEvent("mobile handoff","Meta AI",copied?"success":"error",copied?"Message copied. Paste it into Meta AI and tap Send.":"Clipboard unavailable. Select the message above and copy it manually.");});
     toolConsole.querySelector("[data-clear-log]").addEventListener("click",()=>{executionLog=[];renderExecutionLog();});
     renderExecutionLog();
     toolConsole.querySelector("[data-run]").addEventListener("click",async()=>{
