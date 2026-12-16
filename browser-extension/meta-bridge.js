@@ -324,6 +324,7 @@
 
   function buildConnectionBootstrap() {
     return buildBoundedProtocolMessage([
+      "[RUSTUDIO_BRIDGE_CONNECTION_JSON]",
       "RUSTUDIO BRIDGE CONNECTED",
       "Use connected Rustudio tools; JSON tool requests in replies are executed by this extension.",
       "Choose exact catalogue names. Inspect schemas when needed; correct validation errors. Never invent required values.",
