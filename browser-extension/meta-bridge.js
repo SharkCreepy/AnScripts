@@ -577,16 +577,12 @@
       captureAssistantBaseline();
       recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message without replacing an unrelated draft.");
       writeComposer(composer, value);
-      // Dispatching a DOM InputEvent alone can be ignored by controlled React
-      // editors on mobile. Invoke the textarea's actual React onChange prop so
-      // its state is updated through the same handler used for user typing.
-      let reactChangeInvoked = false;
+      // Meta AI's mobile textarea is synchronized through the native
+      // value setter and input/change events above. Do not call private
+      // React props: they are not exposed consistently and are not required.
       if (composer.tagName === "TEXTAREA" || composer.tagName === "INPUT") {
-        try { reactChangeInvoked = invokeReactHandler(composer, "onChange"); } catch (error) {
-          recordExecutionEvent("react composer sync",platformName,"error","React onChange handler failed: "+String(error && error.message || error).slice(0,180));
-        }
-        recordExecutionEvent("react composer sync",platformName,reactChangeInvoked?"detected":"unavailable",
-          reactChangeInvoked ? "Invoked the editor's React onChange handler." : "No React onChange prop was exposed; native input events were used.");
+        recordExecutionEvent("composer sync",platformName,"detected",
+          "Protocol inserted through the native textarea value setter and input/change events.");
       }
 
       // React-controlled editors can reject programmatic insertion. Verify the
