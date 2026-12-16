@@ -200,7 +200,11 @@
   let approvalUI = null;
   let recentUserMessages = [];
   let activeTask = "";
+  let activeRequestId = "";
   let assistantBaseline = new Map();
+  let lastCandidateNode = null;
+  let lastCandidateText = "";
+  let lastCandidateAt = 0;
   let executedCalls = new Map();
   const inFlightCalls = new Map();
   let inspectedToolSchemas = new Set();
@@ -248,7 +252,8 @@
   }
   function resetConversationState() {
     stopResponseObserver();
-    pendingMutations=[]; recentUserMessages=[]; activeTask=""; assistantBaseline=new Map(); executedCalls.clear();
+    pendingMutations=[]; recentUserMessages=[]; activeTask=""; activeRequestId=""; assistantBaseline=new Map(); executedCalls.clear();
+    lastCandidateNode=null; lastCandidateText=""; lastCandidateAt=0;
     inspectedToolSchemas=new Set(); lastProcessed=""; toolRounds=0; protocolRetryUsed=false; busy=false;
   }
   async function toggleConnectPanel() {
@@ -640,7 +645,7 @@
       "Choose exact tool names from the directory. Inspect unfamiliar schemas; fix validation errors. Never invent required values.",
       "Use get_tree before relying on Roblox Instance paths. Base each next step on actual tool results.",
       "Return JSON for tool requests using call_tool or call_tools. Finish with action done and a user-facing message. Tools execute immediately. Never claim success without a real result."
-    ], {protocol:"rustudio-bridge",version:1,task:String(userText || "").slice(0,1600),sessionInfo:sessionInfo});
+    ], {protocol:"rustudio-bridge",version:1,requestId:activeRequestId,task:String(userText || "").slice(0,1600),sessionInfo:sessionInfo});
   }
 
   function getAssistantNodes() {
@@ -934,7 +939,7 @@
       recordExecutionEvent("approval",name,"waiting","This operation requires explicit approval.");
       return {ok:false,approval_required:true,error:"This operation is waiting for approval."};
     }
-    recordExecutionEvent("MCP request",name,"running","Sending validated arguments to the Rustudio background connection.");
+    recordExecutionEvent("MCP request",name,"running","Sending validated arguments to the Rustudio background connection · task "+(activeRequestId||"manual")+".");
     const started=Date.now();
     const operation=(async()=>{
       try {
@@ -993,7 +998,11 @@
     if (action === "tool_call" || action === "tool" || action === "execute_tool" || action === "run_tool") action = "call_tool";
     if (action === "tool_calls" || action === "execute_tools") action = "call_tools";
     const requestedTools = payload.tools || payload.inspect_tools;
-    recordExecutionEvent("Meta AI reply","protocol","detected","Received protocol action: "+(action||"unrecognized")+".");
+    if(payload.requestId && activeRequestId && payload.requestId!==activeRequestId) {
+      recordExecutionEvent("response correlation",platformName,"ignored","Ignored a response belonging to a different Rustudio task.");
+      return true;
+    }
+    recordExecutionEvent(platformName+" reply","protocol","detected","Received protocol action: "+(action||"unrecognized")+".");
     // Normalize singular and batch tool-call dialects into one canonical
     // shape. This is deliberately generic: it works for every tool in the
     // live MCP catalog, not a hardcoded subset.
@@ -1051,6 +1060,8 @@
     if (action === "done" || payload.done === true) {
       const message = typeof payload.message === "string" ? payload.message : (typeof payload.summary === "string" ? payload.summary : "Rustudio task completed.");
       stopResponseObserver();
+      activeTask = "";
+      lastCandidateNode=null; lastCandidateText=""; lastCandidateAt=0;
       node.textContent = message;
       node.style.display = "";
       lastProcessed = "";
@@ -1071,12 +1082,12 @@
     showDirectToolResults(results);
     toolRounds += 1;
     if (toolRounds >= MAX_TOOL_ROUNDS) {
-      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:prepareResultsForHandoff(results),pendingChanges:describePending(),limitReached:true}}) +
+      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,requestId:activeRequestId,action:"tool_results",task:activeTask,results:prepareResultsForHandoff(results),pendingChanges:describePending(),limitReached:true}}) +
         "\nStop tool use now. Explain what you found and any remaining limitation.");
       return true;
     }
     try {
-      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results:prepareResultsForHandoff(results),pendingChanges:describePending()}}) +
+      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,requestId:activeRequestId,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results:prepareResultsForHandoff(results),pendingChanges:describePending()}}) +
         "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. All listed tools execute immediately. Use these actual results and continue the task. Return a JSON tool request if more work is needed, otherwise action done.");
     } catch (handoffError) {
       recordExecutionEvent("result handoff",platformName,"error",handoffError.message||String(handoffError));
@@ -1283,15 +1294,33 @@
     }
     if (!node || !raw || raw === lastProcessed || raw.length < 10) return;
     const payload = parseJsonReply(raw);
+    // Wait until the newest assistant response stops changing before acting on
+    // streamed JSON. This avoids executing a syntactically complete prefix.
+    if(lastCandidateNode!==node || lastCandidateText!==raw) {
+      lastCandidateNode=node; lastCandidateText=raw; lastCandidateAt=Date.now();
+      inspectLatestAssistant();
+      return;
+    }
+    if(Date.now()-lastCandidateAt<700) {
+      inspectLatestAssistant();
+      return;
+    }
     if (!payload) {
-      // A common failure mode is Meta AI replying that it has no tools even
+      // A common failure mode is an AI provider replying that it has no tools even
       // though this content script has loaded the Rustudio catalog. Retry once
       // with a shorter, explicit hand-off; never loop or claim the tools ran.
       const refusal = looksLikeToolRefusal(raw) ||
         /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,100}\b(available|connected|access|call|use)\b/i.test(raw);
       const needsTools = taskNeedsRustudio(activeTask);
-      if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) return;
-      if (protocolRetryUsed) { setStatus(needsTools ? "AI did not use Rustudio tools" : "Rustudio ready"); return; }
+      if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) {
+        stopResponseObserver(); activeTask=""; lastCandidateNode=null; lastCandidateText="";
+        return;
+      }
+      if (protocolRetryUsed) {
+        setStatus(needsTools ? platformName+" did not use Rustudio tools" : "Rustudio ready");
+        stopResponseObserver(); activeTask=""; lastCandidateNode=null; lastCandidateText="";
+        return;
+      }
 
       // If Meta AI refuses or fails to emit a tool request, perform a bounded
       // read-only inspection locally. Never select a write-capable tool here.
@@ -1380,6 +1409,8 @@
     recentUserMessages.push(userText);
     if(recentUserMessages.length>8) recentUserMessages.shift();
     activeTask=userText;
+    activeRequestId=makeConversationUuid();
+    lastCandidateNode=null; lastCandidateText=""; lastCandidateAt=0;
     captureAssistantBaseline();
     executedCalls.clear();
     inspectedToolSchemas = new Set();
@@ -1418,7 +1449,7 @@
         showDirectToolResults(results);
         try {
           await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" +
-            JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:prepareResultsForHandoff(results)}}) +
+            JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,requestId:activeRequestId,action:"tool_results",task:activeTask,results:prepareResultsForHandoff(results)}}) +
             "\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.", userText);
         } catch (handoffError) {
           const output=toolConsole && toolConsole.querySelector("[data-result]");
