@@ -143,3 +143,14 @@ test("response observer reports its activation and first scan state", () => {
   assert.match(source, /No assistant response container matched yet/);
   assert.match(source, /Found "\+nodes\.length\+" candidate response container/);
 });
+
+
+test("Meta AI tool-call dialect normalizes args and params", () => {
+  const normalize = vm.runInNewContext("(" + extractFunction("normalizeToolCall", "processProtocolReply") + ")");
+  const argsCall = normalize({action:"call_tool",tool:"get_tree",args:{path:"game"}});
+  assert.equal(argsCall.tool,"get_tree");
+  assert.deepEqual(JSON.parse(JSON.stringify(argsCall.arguments)),{path:"game"});
+  const paramsCall = normalize({action:"call_tool",tool:"get_source",params:'{"path":"game.ServerScriptService.Script"}'});
+  assert.equal(paramsCall.tool,"get_source");
+  assert.deepEqual(JSON.parse(JSON.stringify(paramsCall.arguments)),{path:"game.ServerScriptService.Script"});
+});
