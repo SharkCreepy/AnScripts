@@ -186,32 +186,67 @@
   }
   const bootstrappedConversations = new Set();
 
-  function compactToolDirectory() {
-    return (window.__rustudioTools || []).map(tool => ({
-      name:tool.name,
-      description:String(tool.description || "").replace(/\s+/g," ").slice(0,180),
-      readOnly:isReadOnlyTool(tool)
-    }));
+  const MAX_PROTOCOL_CHARS = 7000;
+
+  function compactToolDirectory(maxChars = 2600) {
+    const tools = window.__rustudioTools || [];
+    const output = [];
+    let used = 2;
+    for (const tool of tools) {
+      const item = {name:String(tool.name || "").slice(0,90),
+        description:String(tool.description || "").replace(/\s+/g," ").slice(0,80),
+        readOnly:isReadOnlyTool(tool)};
+      const size = JSON.stringify(item).length + 1;
+      if (used + size > maxChars) break;
+      output.push(item);
+      used += size;
+    }
+    if (output.length < tools.length) output.push({moreTools:tools.length-output.length,
+      note:"Request exact names with inspect_tools when needed."});
+    return output;
+  }
+
+  function buildBoundedProtocolMessage(instructions, envelope) {
+    envelope.toolDirectory = compactToolDirectory();
+    const make = () => instructions.concat(JSON.stringify({rustudio:envelope})).join("\n\n");
+    let output = make();
+    while (output.length > MAX_PROTOCOL_CHARS && envelope.toolDirectory.length) {
+      envelope.toolDirectory.pop();
+      output = make();
+    }
+    if (output.length > MAX_PROTOCOL_CHARS && envelope.sessionInfo && typeof envelope.sessionInfo === "object") {
+      const compact = {};
+      for (const [key,value] of Object.entries(envelope.sessionInfo).slice(0,10)) {
+        if (value == null || ["string","number","boolean"].includes(typeof value))
+          compact[key] = typeof value === "string" ? value.slice(0,100) : value;
+      }
+      envelope.sessionInfo = compact;
+      output = make();
+    }
+    if (output.length > MAX_PROTOCOL_CHARS) {
+      delete envelope.sessionInfo;
+      if (typeof envelope.task === "string") envelope.task = envelope.task.slice(0,900);
+      output = make();
+    }
+    if (output.length > MAX_PROTOCOL_CHARS) {
+      envelope.toolDirectory = [];
+      output = make();
+    }
+    if (output.length > MAX_PROTOCOL_CHARS) {
+      return "RUSTUDIO TASK " + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,
+        action:"task",task:String(envelope.task || "").slice(0,700)}});
+    }
+    return output;
   }
 
   function buildConnectionBootstrap() {
-    const envelope = {
-      protocol:"rustudio-bridge",
-      version:1,
-      action:"connect",
-      connected:true,
-      sessionInfo:sessionInfo,
-      toolDirectory:compactToolDirectory()
-    };
-    return [
+    return buildBoundedProtocolMessage([
       "RUSTUDIO BRIDGE CONNECTED",
-      "Use the connected Rustudio tools for Roblox Studio tasks. Tool calls are plain JSON replies intercepted and executed by this extension; no native Meta AI tool is needed.",
-      "Select tools by matching their catalogue descriptions to the task. Use exact catalogue names and schema-defined arguments; inspect a tool schema before calling when uncertain. If validation returns schemaHint or suggestedTools, correct the request rather than repeating it. Never invent required values.",
-      "Discover Instance paths with get_tree before reading or editing them. Use exact returned paths and actual tool results.",
-      "One call: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"tool_name\",\"params\":{}}}. Multiple calls use action call_tools and a calls array. Return only JSON for tool requests; finish with action done and a user-facing message.",
-      "All listed tools execute immediately. Never claim a call succeeded until its actual result is returned. For unrelated questions, answer normally.",
-      JSON.stringify({rustudio:envelope})
-    ].join("\n\n");
+      "Use connected Rustudio tools; JSON tool requests in replies are executed by this extension.",
+      "Choose exact catalogue names. Inspect schemas when needed; correct validation errors. Never invent required values.",
+      "Use get_tree before relying on Roblox Instance paths. Base each next step on actual results.",
+      "Return JSON for tool requests; finish with action done and a user-facing message. Tools execute immediately. Never claim success without a real result."
+    ], {protocol:"rustudio-bridge",version:1,action:"connect",connected:true,sessionInfo:sessionInfo});
   }
 
   async function ensureProtocolBootstrap() {
@@ -521,22 +556,13 @@
 
   function protocolPrompt(userText) {
     approvalGranted = false;
-    const envelope = {
-      protocol:"rustudio-bridge",
-      version:1,
-      task:userText,
-      sessionInfo:sessionInfo,
-      toolDirectory:compactToolDirectory()
-    };
-    return [
+    return buildBoundedProtocolMessage([
       "RUSTUDIO TASK",
-      "The browser extension is connected to the user's live Rustudio MCP session. It executes JSON tool requests written in your normal reply and sends actual results back here. No native Meta AI tool is required.",
-      "Choose tools by matching their catalogue descriptions to the task. Use exact names and schema-defined argument keys, types, enums, and required fields. Inspect unfamiliar tools before calling. If validation returns schemaHint or suggestedTools, correct the call instead of repeating it. Never invent required values; ask the user when missing.",
-      "For Roblox Instance paths, call get_tree on the known parent first. Use only exact paths returned by get_tree; then call get_source or the relevant tool. Base every next step on actual tool results.",
-      "One call: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_name\",\"params\":{}}}. Multiple calls: action call_tools with calls:[{tool,arguments}]. Return only JSON for tool requests. Finish with action done and message.",
-      "All listed tools execute immediately. Never say a tool is unavailable because it is not in Meta AI's native tool picker. Never claim success without a real result. For unrelated questions, answer normally.",
-      JSON.stringify({rustudio:envelope})
-    ].join("\n\n");
+      "Connected to the live Rustudio MCP session. JSON tool requests in your reply are executed by the extension.",
+      "Choose exact tool names from the directory. Inspect unfamiliar schemas; fix validation errors. Never invent required values.",
+      "Use get_tree before relying on Roblox Instance paths. Base each next step on actual tool results.",
+      "Return JSON for tool requests using call_tool or call_tools. Finish with action done and a user-facing message. Tools execute immediately. Never claim success without a real result."
+    ], {protocol:"rustudio-bridge",version:1,task:String(userText || "").slice(0,1600),sessionInfo:sessionInfo});
   }
 
   function getAssistantNodes() {
@@ -637,8 +663,8 @@
   function prepareResultsForHandoff(results) {
     // Keep the full payload in the extension console, but cap the entire chat
     // message so a batch of large MCP results cannot overwhelm Meta AI.
-    const perResultLimit = 18000;
-    const totalLimit = 36000;
+    const perResultLimit = 4200;
+    const totalLimit = 5200;
     let used = 2;
     return (Array.isArray(results) ? results : []).map(item => {
       if (!item || typeof item !== "object") return {ok:false,error:"Malformed tool result."};
@@ -777,7 +803,7 @@
     if(schema.additionalProperties===false)hint.additionalProperties=false;
     let output;
     try{output=JSON.stringify(hint);}catch(_){output=String(hint);}
-    return output.slice(0,6500);
+    return output.slice(0,3200);
   }
 
   async function executeTool(call) {
