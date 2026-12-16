@@ -196,3 +196,15 @@ test("handoff logs composer and send-method diagnostics without exposing draft c
   assert.match(handoff, /editor text length after send/);
   assert.doesNotMatch(handoff, /recordExecutionEvent\([^\n]*readComposer\(composer\)/);
 });
+
+test("Meta AI handoff falls back to native form submit only when button click leaves protocol text unchanged", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\n  function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /sendMethod === "button\.click"/);
+  assert.match(handoff, /await waitForHandoff\(1200\)/);
+  assert.match(handoff, /afterClickText === String\(value\)\.trim\(\)/);
+  assert.match(handoff, /!markerAfterClick && form && typeof form\.requestSubmit === "function"/);
+  assert.match(handoff, /form\.requestSubmit\(button\)/);
+  assert.match(handoff, /Never resend automatically after the form fallback/);
+});
