@@ -314,6 +314,8 @@
     const tools = (window.__rustudioTools || []).map(t => ({
       name:t.name,
       description:t.description || "",
+      inputSchema:t.inputSchema || {type:"object",properties:{}},
+      annotations:t.annotations || {},
       readOnly:t.annotations?.readOnlyHint === true || /^\[read\](?:\s|$)/i.test(String(t.description || ""))
     }));
     approvalGranted = false;
@@ -337,7 +339,7 @@
         "If the user says conversation, chat, this chat, or Meta AI conversation, treat it as the conversation transcript, NOT a Roblox Instance. Never try game.conversation or game.Chat.conversation unless get_tree explicitly returned that exact Instance and the user clearly means it.",
         "For requests to find/read scripts in ServerScriptService, first call get_tree for game.ServerScriptService. Use depth and limit only when supported by the inspected schema. Wait for the actual result; call get_source only for a real Script or LocalScript path shown in that result.",
         "After every tool call, use its actual returned result as the only source of truth for subsequent paths and arguments. Never repeat a failed guessed path; adapt from the returned tree or error.",
-        "For a task requiring Studio access, first request the exact schema for the relevant tool using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Do not stop after announcing that you will inspect something.",
+        "The toolDirectory contains the live inputSchema and annotations for each listed tool. Read that schema and use its exact required argument names, types, enums, and constraints. Do not invent arguments. Use inspect_tools only if a tool schema is missing or unclear; then wait for the returned schema before calling the tool.",
         "After the schema is returned, request execution using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. A single-call form is also accepted: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_tool_name\",\"params\":{}}}.",
         "Use exact parameter names and types from the returned schema. Do not wrap the protocol object in Markdown fences or add prose around a tool-control response.",
         "Only tools explicitly marked read-only execute without confirmation. Other tools are queued in the extension's visible approval panel. Do not ask the user to type approval phrases or claim a queued tool has run.",
@@ -357,7 +359,7 @@
       "SCRIPT READING WORKFLOW: When asked to locate/read a script in ServerScriptService, call get_tree for game.ServerScriptService first. Wait for its actual result. Then call get_source only for the exact Script/LocalScript path shown in that result. Never guess, skip discovery, or fabricate paths.",
       "The following sessionInfo is the live context fetched from the connected Rustudio session. Treat it as authoritative; do not ask the user to repeat details already present:", 
       JSON.stringify(sessionInfo || {available:false,error:"No session information was returned by Rustudio."}),
-      "Use the live tool catalogue and the following exact protocol:",
+      "Use the live tool catalogue, including each tool’s exact inputSchema and annotations, and the following exact protocol:",
       JSON.stringify(envelope),
       "Continue until the user's task is complete. Tool requests are plain text for the extension, not calls to Meta AI's own tools. Non-read-only tools require the user to type 'approve pending changes' before execution."
     ].join("\n\n");
