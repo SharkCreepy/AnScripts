@@ -783,9 +783,9 @@
           results.push({tool:call.tool || "unknown",...(await executeTool(call))});
         }
         toolRounds = 1;
-        await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n" +
+        await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" +
           JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results}}) +
-          "\\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.");
+          "\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.");
         setStatus(results.every(item=>item.ok) ? "Rustudio tool completed" : "Rustudio tool returned an error");
       } catch (error) {
         setStatus("Rustudio tool error: "+(error.message||"unknown error"));
