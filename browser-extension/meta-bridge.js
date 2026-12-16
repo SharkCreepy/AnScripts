@@ -329,7 +329,7 @@
       "RUSTUDIO BRIDGE CONNECTED",
       "Use connected Rustudio tools; JSON tool requests in replies are executed by this extension.",
       "Choose exact catalogue names. Inspect schemas when needed; correct validation errors. Never invent required values.",
-      "Use get_tree before relying on Roblox Instance paths. Base each next step on actual results.",
+      "For every Roblox path, first call get_tree on game and use only an exact path returned by that result. Never guess names or paths; if a path is absent, inspect its parent and choose an existing child. Do not call get_source on an unverified path.",
       "Return JSON for tool requests; finish with action done and a user-facing message. Tools execute immediately. Never claim success without a real result."
     ], {protocol:"rustudio-bridge",version:1,action:"connect",connected:true,sessionInfo:sessionInfo});
   }
@@ -629,8 +629,13 @@
   }
 
   function metaComposerText(pair) {
-    if (pair.textarea) return pair.textarea.value || "";
+    // The visible Lexical editor is the source of truth. Meta's hidden
+    // textarea mirror can retain stale text after a native message send.
     const editor = pair.visibleEditor;
+    if (editor && editor.offsetParent !== null) {
+      return editor.innerText || editor.textContent || "";
+    }
+    if (pair.textarea) return pair.textarea.value || "";
     return editor ? (editor.innerText || editor.textContent || "") : "";
   }
 
@@ -693,7 +698,7 @@
       const pair = findMetaComposerPair();
       const existing = metaComposerText(pair);
       const allowedDraft = String(expectedDraft || "");
-      if (existing.trim() && existing !== allowedDraft) {
+      if (existing.trim() && existing.trim() !== allowedDraft.trim()) {
         throw new Error("Meta AI draft was left untouched: the composer already contains text that does not match the expected draft.");
       }
       if (existing.trim() && !allowedDraft.trim()) {
