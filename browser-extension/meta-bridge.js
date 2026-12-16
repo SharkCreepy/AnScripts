@@ -463,53 +463,77 @@
   // React's public DOM surface does not expose component handlers. Meta AI's
   // mobile composer is React-controlled, so locate the current props/fiber on
   // the live element and invoke only the composer change/send callbacks.
-  function reactPropsFor(el) {
-    if (!el) return null;
-    for (const key of Object.keys(el)) {
-      if (key.startsWith("__reactProps$") || key.startsWith("__reactEventHandlers$")) {
-        const props = el[key];
-        if (props && typeof props === "object") return props;
+  function reactPropsFor(el, handlerName = "") {
+    // Meta AI mobile may attach React handlers to a wrapper rather than the
+    // textarea/button itself. Walk DOM ancestors and each host fiber.
+    for (let node = el, domDepth = 0; node && domDepth < 7; node = node.parentElement, domDepth++) {
+      for (const key of Object.keys(node)) {
+        if (key.startsWith("__reactProps$") || key.startsWith("__reactEventHandlers$")) {
+          const props = node[key];
+          if (props && typeof props === "object" &&
+              (!handlerName || typeof props[handlerName] === "function")) return props;
+        }
       }
-    }
-    for (const key of Object.keys(el)) {
-      if (!key.startsWith("__reactFiber$")) continue;
-      let fiber = el[key];
-      for (let depth = 0; fiber && depth < 8; depth++, fiber = fiber.return) {
-        const props = fiber.memoizedProps || fiber.pendingProps;
-        if (props && typeof props === "object" &&
-            (typeof props.onChange === "function" || typeof props.onClick === "function")) return props;
+      for (const key of Object.keys(node)) {
+        if (!key.startsWith("__reactFiber$")) continue;
+        let fiber = node[key];
+        for (let depth = 0; fiber && depth < 12; depth++, fiber = fiber.return) {
+          const props = fiber.memoizedProps || fiber.pendingProps;
+          if (props && typeof props === "object" &&
+              (!handlerName || typeof props[handlerName] === "function")) return props;
+        }
       }
     }
     return null;
   }
 
   function invokeReactHandler(el, handlerName) {
-    const handler = reactPropsFor(el)?.[handlerName];
+    const handler = reactPropsFor(el, handlerName)?.[handlerName];
     if (typeof handler !== "function") return false;
     const event = {
       target: el, currentTarget: el, nativeEvent: new Event(handlerName === "onChange" ? "input" : "click", {bubbles:true}),
       bubbles: true, cancelable: true, defaultPrevented: false,
       preventDefault() { this.defaultPrevented = true; },
-      stopPropagation() {}, stopImmediatePropagation() {},
-      persist() {}
+      stopPropagation() {}, stopImmediatePropagation() {}, persist() {}
     };
     handler(event);
     return true;
   }
 
   function findMobileSendButton(composer) {
-    const root = composer?.closest("form") || document;
-    const candidates = Array.from(root.querySelectorAll('button,[role="button"]'));
+    const roots = [];
+    // Search the composer’s own action bar first, then its nearest chat
+    // container. Some mobile layouts render the action button outside a form.
+    for (let node = composer, depth = 0; node && depth < 7; node = node.parentElement, depth++) {
+      if (node.querySelectorAll) roots.push(node);
+    }
+    roots.push(document);
+    const candidates = [];
+    for (const root of roots) {
+      for (const el of Array.from(root.querySelectorAll('button,[role="button"],[tabindex="0"]'))) {
+        if (candidates.includes(el) || isRustudioUI(el)) continue;
+        candidates.push(el);
+      }
+      if (candidates.some(el => {
+        const label = [el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("data-testid"),
+          el.getAttribute("data-state"),el.getAttribute("data-tooltip-content"),el.getAttribute("class"),
+          el.innerText,el.textContent].filter(Boolean).join(" ").toLowerCase();
+        return /send|submit/.test(label) && !/stop|cancel|voice|attach|upload/.test(label);
+      })) break;
+    }
     const scored = candidates.map(el => {
-      const label = [el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("data-testid"),el.className,el.innerText].filter(Boolean).join(" ").toLowerCase();
+      const label = [el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("data-testid"),
+        el.getAttribute("data-state"),el.getAttribute("data-tooltip-content"),el.getAttribute("class"),
+        el.innerText,el.textContent,el.querySelector("svg")?.outerHTML].filter(Boolean).join(" ").toLowerCase();
       const rect = el.getBoundingClientRect();
       let score = 0;
       if (/send|submit/.test(label)) score += 100;
-      if (/stop|cancel|voice|attach|upload/.test(label)) score -= 200;
+      if (/stop|cancel|voice|attach|upload|microphone/.test(label)) score -= 200;
       if (rect.width > 0 && rect.height > 0) score += 10;
       if (el.disabled || el.getAttribute("aria-disabled") === "true") score -= 500;
+      if (el.closest("form") === composer?.closest("form") && composer?.closest("form")) score += 20;
       return {el,score};
-    }).sort((a,b)=>b.score-a.score);
+    }).sort((x,y)=>y.score-x.score);
     return scored[0]?.score >= 100 ? scored[0].el : null;
   }
 
@@ -642,6 +666,9 @@
       recordExecutionEvent("composer sync",platformName,reactChange?"success":"detected",
         reactChange ? "Native textarea value and Meta AI React onChange were synchronized." :
           "Protocol inserted through native textarea value setter and input/change events.");
+      // Give React a frame to render the enabled action button after its state update.
+      await waitForHandoff(180);
+      composer = findComposer(composer) || composer;
       const sendButton = findMobileSendButton(composer);
       let reactSend = false;
       if (sendButton) {
