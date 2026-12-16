@@ -395,7 +395,7 @@
     return false;
   }
 
-  async function submitPrompt(value, expectedDraft = "") {
+  async function submitPrompt(value, expectedDraft = "", preferredComposer = null) {
     value = String(value == null ? "" : value);
     if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit; shorten the requested tool output or inspect a narrower result.");
     if (handoffInFlight) throw new Error("A previous AI chat handoff is still being checked. No duplicate was sent.");
@@ -403,8 +403,14 @@
     bypass = true;
     let accepted = false;
     try {
-      const composer = findComposer();
-      if (!composer) throw new Error("AI chat message box was not found.");
+      let composer = preferredComposer && preferredComposer.isConnected ? preferredComposer : findComposer();
+      // Chat sites often unmount/remount their editor while processing a send.
+      // Wait for the replacement editor instead of failing and losing the task.
+      for (let attempt = 0; !composer && attempt < 32; attempt++) {
+        await waitForHandoff(250);
+        composer = preferredComposer && preferredComposer.isConnected ? preferredComposer : findComposer();
+      }
+      if (!composer) throw new Error("AI chat composer is temporarily unavailable. Your original message was not replaced; wait for the chat input to return and retry.");
       const form = composer.closest("form");
       const draftBeforeHandoff = readComposer(composer);
       const expected = String(expectedDraft || "").trim();
@@ -1336,7 +1342,7 @@
     try {
       const enriched = "[RUSTUDIO_TASK_JSON]\n" + protocolPrompt(userText);
       startResponseObserver();
-      await submitPrompt(enriched, userText);
+      await submitPrompt(enriched, userText, composer);
       setStatus("Rustudio task delivered to Meta AI");
     } catch (e) {
       setStatus("Rustudio error: " + e.message);
