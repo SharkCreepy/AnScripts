@@ -186,7 +186,7 @@
   }
   const bootstrappedConversations = new Set();
 
-  const MAX_PROTOCOL_CHARS = 7000;
+  const MAX_PROTOCOL_CHARS = 6800;
 
   function compactToolDirectory(maxChars = 2600) {
     const tools = window.__rustudioTools || [];
