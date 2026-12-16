@@ -108,21 +108,20 @@ test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", ()
 });
 
 
-test("mobile Meta AI handoff synchronizes React and invokes its Send control", () => {
-  assert.match(source, /function reactPropsFor\(el, handlerName = ""\)/);
-  assert.match(source, /function invokeReactHandler\(el, handlerName\)/);
-  assert.match(source, /function findMobileSendButton\(composer\)/);
+test("mobile handoff only prepares JSON and never attempts automatic sending", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /invokeReactHandler\(composer, "onChange"\)/);
-  assert.match(handoff, /findMobileSendButton\(composer\)/);
-  assert.match(handoff, /invokeReactHandler\(sendButton, "onClick"\)/);
-  assert.match(handoff, /sendButton\.click\(\)/);
-  assert.match(handoff, /handoffVisibleOutsideComposer\(value\)/);
+  assert.match(handoff, /writeComposer\(composer, value\)/);
+  assert.match(handoff, /JSON is ready in Meta AI/);
+  assert.match(handoff, /Tap Meta AI's own Send button/);
+  assert.doesNotMatch(handoff, /findMobileSendButton\(composer\)/);
+  assert.doesNotMatch(handoff, /invokeReactHandler/);
+  assert.doesNotMatch(handoff, /sendButton\.click\(\)/);
+  assert.doesNotMatch(handoff, /KeyboardEvent|requestSubmit/);
 });
 
-test("connection bootstrap carries a detectable marker for send confirmation", () => {
+test("connection bootstrap carries a detectable marker for send confirmation",test("connection bootstrap carries a detectable marker for send confirmation", () => {
   const start = source.indexOf("function buildConnectionBootstrap()");
   const end = source.indexOf("\n\n  // Send bridge instructions", start);
   const builder = source.slice(start, end);
@@ -191,43 +190,17 @@ test("mobile send discovery targets the live Meta AI Send control", () => {
   assert.match(helper, /stop|cancel|voice|attach|upload/);
 });
 
-test("mobile handoff logs safe composer and real-send diagnostics", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\n  function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /recordExecutionEvent\("composer detection"/);
-  assert.match(handoff, /recordExecutionEvent\("send diagnostics"/);
-  assert.match(handoff, /marker visible in chat/);
-});
-
-test("mobile handoff does not use keyboard Enter as a send fallback", () => {
+test("mobile handoff preserves drafts and reports a manual Send action", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.doesNotMatch(handoff, /new KeyboardEvent\(/);
-  assert.doesNotMatch(handoff, /requestSubmit\(/);
-  assert.match(handoff, /findMobileSendButton\(composer\)/);
+  assert.match(handoff, /Your draft was left untouched/);
+  assert.match(handoff, /JSON prepared in the mobile composer/);
+  assert.match(handoff, /return \{accepted:false,queued:true\}/);
+  assert.doesNotMatch(handoff, /Date\.now\(\) \+ 90000/);
 });
 
-test("mobile handoff waits for Meta AI to enable its Send control after composer sync", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /const sendReadyDeadline = Date\.now\(\) \+ 8000/);
-  assert.match(handoff, /findMobileSendButton\(composer\)/);
-  assert.match(handoff, /await waitForHandoff\(160\)/);
-  assert.match(handoff, /Invoked Meta AI's enabled mobile Send control after waiting for the composer render/);
-});
-
-test("mobile standalone textarea attempts the provider send action", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /Sending Rustudio JSON to Meta AI/);
-  assert.doesNotMatch(handoff, /Tap Meta AI's own Send button to deliver it/);
-});
-
-test("native textarea handoff always synchronizes React through the native setter and input event", () => {
+test("native textarea handoff always synchronizes React through the native setter and input event",test("native textarea handoff always synchronizes React through the native setter and input event", () => {
   const start = source.indexOf("function writeComposer(");
   const end = source.indexOf("\n\n  let handoffInFlight", start);
   const writer = source.slice(start, end);
@@ -237,6 +210,12 @@ test("native textarea handoff always synchronizes React through the native sette
   assert.match(writer, /new InputEvent\("input"/);
   assert.match(writer, /new Event\("change"/);
   assert.doesNotMatch(writer, /if \(inserted && String\(el\.value \|\| ""\)\.trim\(\) === target\.trim\(\)\) return/);
+});
+
+test("result console exposes a one-tap JSON copy action", () => {
+  assert.match(source, /data-copy-result/);
+  assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
+  assert.match(source, /Execution result JSON copied to clipboard/);
 });
 
 test("handoff success requires the protocol marker in chat, not an empty composer", () => {
