@@ -254,20 +254,26 @@
     ].join("\n\n");
   }
   function getAssistantNodes() {
-    // Keep DOM work bounded on mobile: inspect only likely message nodes,
-    // never scan every generic container/code/dir=auto node in the page.
+    // Meta AI's DOM differs across desktop/mobile and changes frequently.
+    // Collect likely assistant text containers, including the generic blocks
+    // used by the mobile UI, then de-duplicate nested candidates.
     const selectors = [
       '[data-message-author-role="assistant"]',
-      'main [data-testid*="message"]',
-      'main [data-testid*="response"]',
+      '[data-testid*="message"]',
+      '[data-testid*="response"]',
+      '[data-testid*="chat"]',
+      '[role="article"]',
+      '[dir="auto"]',
+      'pre',
+      'code',
       'main [class*="message"]',
-      '[role="main"] [data-testid*="message"]'
+      '[role="main"] [class*="message"]'
     ];
     const found = new Set();
     for (const selector of selectors) {
       let nodes = [];
       try { nodes = document.querySelectorAll(selector); } catch (_) {}
-      for (let i = Math.max(0, nodes.length - 12); i < nodes.length; i++) {
+      for (let i = Math.max(0, nodes.length - 100); i < nodes.length; i++) {
         const el = nodes[i];
         if (!el || !el.isConnected || status.contains(el) ||
             el.closest("#rustudio-chat-status, #rustudio-chat-panel") ||
@@ -276,12 +282,21 @@
         if (text.length >= 10 && text.length <= 30000) found.add(el);
       }
     }
-    return Array.from(found).sort((a,b) => {
+    // Prefer the deepest useful node for each text block; the same response
+    // commonly appears in several nested wrappers.
+    const candidates = Array.from(found).filter(el => {
+      const text = (el.innerText || el.textContent || "").trim();
+      return !Array.from(el.children || []).some(child => {
+        const childText = (child.innerText || child.textContent || "").trim();
+        return childText.length >= 10 && childText === text;
+      });
+    });
+    return candidates.sort((a,b) => {
       if (a === b) return 0;
       const relation = a.compareDocumentPosition(b);
       return relation & Node.DOCUMENT_POSITION_FOLLOWING ? -1 :
         relation & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
-    }).slice(-12);
+    }).slice(-80);
   }
 
   function parseJsonReply(raw) {
@@ -491,15 +506,17 @@
     if (!chatRoot) return;
     responseObserver = new MutationObserver(records => {
       if (!activeTask || observerScheduleTimer || busy || observerLock) return;
-      // Only react to newly inserted chat content. Streaming text mutations
-      // can fire hundreds of times per second on Meta AI mobile.
+      // Meta AI often streams the assistant response by changing an existing
+      // text node rather than inserting a new message element. Watch both,
+      // but debounce to one bounded scan instead of scanning per token.
       let relevant = false;
       for (const record of records) {
-        if (record.type !== "childList" || !record.addedNodes.length) continue;
         const target = record.target && (record.target.nodeType === 1
           ? record.target
           : record.target.parentElement);
         if (!target || target.closest("#rustudio-chat-status, #rustudio-chat-panel")) continue;
+        if (record.type === "characterData") { relevant = true; break; }
+        if (record.type !== "childList" || !record.addedNodes.length) continue;
         for (const added of record.addedNodes) {
           if (added.nodeType !== 1) continue;
           if (added.closest && added.closest("#rustudio-chat-status, #rustudio-chat-panel")) continue;
@@ -514,13 +531,13 @@
         if (activeTask && !busy && !observerLock) inspectLatestAssistant();
       }, 1100);
     });
-    responseObserver.observe(chatRoot, {childList:true, subtree:true});
+    responseObserver.observe(chatRoot, {childList:true, characterData:true, subtree:true});
     // Some Meta AI mobile builds update the response without producing a
     // mutation under the observed page root. Poll only during an active task
     // as a low-frequency fallback; never scan continuously while idle.
     assistantPollTimer = setInterval(() => {
       if (activeTask && !busy && !observerLock) inspectLatestAssistantNow();
-    }, 2200);
+    }, 1000);
   }
 
   function inspectLatestAssistant() {
@@ -562,11 +579,38 @@
       if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) return;
       if (protocolRetryUsed) { setStatus(needsTools ? "Meta AI did not use Rustudio tools" : "Rustudio ready"); return; }
 
-      // If the model explicitly refuses despite a live bridge, do not get
-      // trapped in another prompt/retry loop. For a narrowly identifiable
-      // read-only tree listing, let the bridge execute the request itself.
-      // This is safe because it only reads the exact path named by the user.
-      const treeTask = activeTask.match(/(?:list|show|inspect|check|view|read|get)\\b[\\s\\S]{0,180}?\\b(game\\.[A-Za-z0-9_$.]+)\\b/i);
+      // If Meta AI refuses to emit a tool request, dispatch narrowly scoped
+      // read operations directly from the user's explicit task. This avoids
+      // depending on the model pretending it has native tools. Only exact
+      // read tools and an explicit game.* path are eligible here.
+      const explicitPath = activeTask.match(/\\b(game\\.[A-Za-z0-9_$.]+)\\b/i);
+      const wantsSource = /\\b(source|script|code|get_source)\\b/i.test(activeTask);
+      const directReadName = wantsSource ? "get_source" : "get_tree";
+      const directReadTool = (window.__rustudioTools || []).find(t => t.name === directReadName);
+      if (explicitPath && directReadTool && !executedCalls.has(directReadName+":"+JSON.stringify({path:explicitPath[1]}))) {
+        lastProcessed = raw;
+        protocolRetryUsed = true;
+        observerLock = true;
+        node.style.display = "none";
+        try {
+          const args = {path:explicitPath[1]};
+          const schemaError = validateAgainstSchema(args, directReadTool.inputSchema || {type:"object"}, "arguments");
+          if (schemaError) throw new Error(directReadName+" schema mismatch: "+schemaError);
+          setStatus("Rustudio reading "+explicitPath[1]+"…");
+          const outcome = await executeTool({tool:directReadName,arguments:args});
+          const resultEnvelope = {rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:directReadName,...outcome}]}};
+          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n"+JSON.stringify(resultEnvelope)+
+            "\\nInterpret this actual Rustudio result and answer the user's original request. Do not ask the user to paste the result.");
+        } catch (e) {
+          node.style.display = "";
+          node.textContent = "Rustudio bridge could not execute the read request: "+e.message;
+          setStatus("Rustudio error");
+        } finally { observerLock = false; }
+        return;
+      }
+
+      // No safe deterministic dispatch matched. Ask the model once to emit
+      // a bridge envelope, with a concrete single-call example.
       const treeTool = (window.__rustudioTools || []).find(t =>
         t.name === "get_tree" &&
         (t.annotations?.readOnlyHint === true || /^\\[read\\](?:\\s|$)/i.test(String(t.description || "")))
