@@ -46,4 +46,6 @@ test("connection does not inject a protocol and handoffs stay bounded", () => {
   assert.match(source, /async function ensureProtocolBootstrap\(\)\s*\{\s*return;/);
   assert.match(source, /const MAX_PROTOCOL_CHARS = 6800/);
   assert.match(source, /value\.length > MAX_PROTOCOL_CHARS/);
+  assert.match(source, /Array\.isArray\(envelope\.toolDirectory\)/);
+  assert.match(source, /Preserve requestId exactly in every response/);
 });
