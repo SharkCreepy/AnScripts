@@ -1839,6 +1839,7 @@
   window.addEventListener("resize",()=>{positionStatus();positionPanel();},{passive:true});
   window.addEventListener("scroll",positionStatus,{passive:true,capture:true});
   conversationId=readConversationId();
+  recordExecutionEvent("bridge runtime",platformName,"detected","Build 0.4.49 loaded; invokeReactHandler="+typeof invokeReactHandler+".");
   refreshStatus().then(()=>ensureProtocolBootstrap());
   setInterval(()=>{
     const next=readConversationId();
