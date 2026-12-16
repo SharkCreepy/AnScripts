@@ -1068,28 +1068,25 @@
     if (observerLock || busy) return;
     const nodes = getAssistantNodes();
     if (!nodes.length) return;
-    let node = nodes[nodes.length - 1];
-    let raw = (node.innerText || node.textContent || "").trim();
-    // Prefer the newest candidate that contains either a bridge envelope or
-    // an explicit tool-access refusal. Meta AI mobile often nests the actual
-    // assistant text inside a later generic container, so the final DOM node
-    // is not necessarily the assistant's complete response.
+    let node = null;
+    let raw = "";
+    // Prefer the newest new candidate containing a bridge envelope or an
+    // explicit refusal. Fall back only to the newest changed message, never
+    // to an older assistant response already present before this task.
     const refusalPattern = /\\b(no|don't|do not|cannot|can't)\\b.{0,160}\\b((Rustudio\\s+)?(bridge\\s+)?tools?|get_tree|grep_scripts|searchscript|script_search)\\b.{0,120}\\b(available|connected|access|call|use|run|execute|in this chat)\\b/i;
     const refusalPattern2 = /\\b(no|don't|do not|cannot|can't)\\b.{0,140}\\b(have|see|access|run|execute|connected|available)\\b.{0,80}\\b(Rustudio\\s+)?(bridge\\s+)?tools?\\b/i;
     for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 80); i--) {
       const candidate = nodes[i];
       const candidateText = (candidate.innerText || candidate.textContent || "").trim();
-      // Ignore protocol-shaped messages that were already present before the
-      // current user turn or internal result handoff. Some Meta AI layouts
-      // reuse message wrappers, so a changed baseline node is still eligible.
-      if (assistantBaseline.has(candidate) && assistantBaseline.get(candidate) === candidateText) continue;
-      if (candidateText && (parseJsonReply(candidateText) || refusalPattern.test(candidateText) || refusalPattern2.test(candidateText) || looksLikeToolRefusal(candidateText))) {
+      if (!candidateText || (assistantBaseline.has(candidate) && assistantBaseline.get(candidate) === candidateText)) continue;
+      if (!node) { node = candidate; raw = candidateText; }
+      if (parseJsonReply(candidateText) || refusalPattern.test(candidateText) || refusalPattern2.test(candidateText) || looksLikeToolRefusal(candidateText)) {
         node = candidate;
         raw = candidateText;
         break;
       }
     }
-    if (!raw || raw === lastProcessed || raw.length < 10) return;
+    if (!node || !raw || raw === lastProcessed || raw.length < 10) return;
     const payload = parseJsonReply(raw);
     if (!payload) {
       // A common failure mode is Meta AI replying that it has no tools even
