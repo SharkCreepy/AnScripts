@@ -50,6 +50,7 @@ test("duplicate tool calls share an in-flight MCP operation", () => {
 test("connection bootstraps once per chat and ordinary messages are not rewritten", () => {
   assert.match(source, /async function ensureProtocolBootstrap\(\)/);
   assert.match(source, /bootstrappedConversations\.has\(conversationId\)/);
+  assert.match(source, /bootstrapAttemptedConversations\.has\(conversationId\)/);
   assert.match(source, /await submitPrompt\(buildConnectionBootstrap\(\), "", null, \{allowFocusedEmpty:true\}\)/);
   assert.match(source, /The connection bootstrap already taught this chat how to call Rustudio/);
   assert.doesNotMatch(source, /const enriched = "\\[RUSTUDIO_TASK_JSON\\]/);
@@ -113,7 +114,7 @@ test("automatic Meta AI handoff refuses to overwrite an unrelated draft", () => 
   const handoff = source.slice(start, end);
   assert.match(handoff, /composer already contains text that does not match the expected draft/);
   assert.match(handoff, /Meta AI draft was left untouched/);
-  assert.match(handoff, /did not clear its composer/);
+  assert.match(handoff, /submitted bridge message was not found in the chat/);
 });
 
 test("connection bootstrap carries a detectable marker for send confirmation", () => {
@@ -122,6 +123,7 @@ test("connection bootstrap carries a detectable marker for send confirmation", (
   const builder = source.slice(start, end);
   assert.match(builder, /\[RUSTUDIO_BRIDGE_CONNECTION_JSON\]/);
   assert.match(source, /const marker = String\(value\)\.match/);
+  assert.match(source, /handoffVisibleOutsideComposer\(value\)/);
 });
 
 
