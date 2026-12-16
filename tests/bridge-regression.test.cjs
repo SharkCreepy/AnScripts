@@ -213,9 +213,9 @@ test("mobile handoff waits for Meta AI to enable its Send control after composer
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /const sendReadyDeadline = Date\\.now\\(\\) \\+ 8000/);
-  assert.match(handoff, /findMobileSendButton\\(composer\\)/);
-  assert.match(handoff, /await waitForHandoff\\(160\\)/);
+  assert.match(handoff, /const sendReadyDeadline = Date\.now\(\) \+ 8000/);
+  assert.match(handoff, /findMobileSendButton\(composer\)/);
+  assert.match(handoff, /await waitForHandoff\(160\)/);
   assert.match(handoff, /Invoked Meta AI's enabled mobile Send control after waiting for the composer render/);
 });
 
