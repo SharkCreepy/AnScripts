@@ -378,8 +378,7 @@
       while (Date.now() < deadline) {
         const currentComposer = findComposer();
         const currentText = currentComposer ? readComposer(currentComposer).trim() : "";
-        const composerCleared = !!currentComposer && currentText !== String(value).trim() &&
-          currentText !== String(originalText).trim();
+        const composerCleared = !!currentComposer && currentText.length === 0;
         if (composerCleared || handoffVisibleOutsideComposer(value)) {
           accepted = true;
           break;
