@@ -316,7 +316,7 @@
       description:t.description || "",
       inputSchema:t.inputSchema || {type:"object",properties:{}},
       annotations:t.annotations || {},
-      readOnly:t.annotations?.readOnlyHint === true || /^\[read\](?:\s|$)/i.test(String(t.description || ""))
+      readOnly:isReadOnlyTool(t)
     }));
     approvalGranted = false;
     const envelope = {
@@ -448,19 +448,19 @@
     return out.length > MAX_RESULT_CHARS ? out.slice(0,MAX_RESULT_CHARS) + "…[truncated]" : out;
   }
 
-  function requiresApproval(toolInfo) {
-    // Match the read-only classification exposed to Meta AI in protocolPrompt.
-    // Some Rustudio tools identify read operations with a [read] description
-    // instead of MCP annotations; those must not be queued as mutations.
+  function isReadOnlyTool(toolInfo) {
     const annotations = toolInfo && toolInfo.annotations || {};
-    const description = String(toolInfo && toolInfo.description || "");
+    const description = String(toolInfo && toolInfo.description || "").trimStart();
     const knownReadOnly = toolInfo && ["get_tree","get_source","session_info","get_session_info"].includes(toolInfo.name);
-    const readOnly = annotations.readOnlyHint === true ||
-      /^\\[read\\](?:\\s|$)/i.test(description) ||
-      knownReadOnly;
-    return !readOnly || annotations.destructiveHint === true;
+    const descriptionMarksReadOnly = /^\[read\](?:\s|$)/i.test(description);
+    return annotations.readOnlyHint === true ||
+      (descriptionMarksReadOnly && annotations.destructiveHint !== true) ||
+      (knownReadOnly && annotations.destructiveHint !== true);
   }
 
+  function requiresApproval(toolInfo) {
+    return !isReadOnlyTool(toolInfo);
+  }
 
   function validateAgainstSchema(value, schema, path = "arguments", rootSchema = schema, depth = 0) {
     if(depth>40)return path+" schema nesting is too deep.";
