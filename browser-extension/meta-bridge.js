@@ -583,8 +583,8 @@
 
   function makeReadOnlyFallbackPlan(task, tools) {
     const value=String(task||"");
-    const pathMatch=value.match(/\b(game(?:\.[A-Za-z0-9_$]+)+)\b/i);
-    const wantsSource=/\b(source|script source|read the code|get_source)\b/i.test(value);
+    const pathMatch=value.match(/\b((?:game\.)?[A-Za-z0-9_$]+(?:\.[A-Za-z0-9_$]+)+)\b/i);
+    const wantsSource=/\b(source|script source|read the code|get_source|read the script|script text)\b/i.test(value);
     const toolName=wantsSource && pathMatch ? "get_source" : "get_tree";
     const tool=tools.find(item=>item.name===toolName);
     if (!tool || !["get_tree","get_source"].includes(tool.name)) return null;
@@ -595,12 +595,13 @@
     const args={};
     const pathKey=["path","instance_path","target_path","root"].find(key=>properties[key]);
     if (pathKey) args[pathKey]=pathMatch ? pathMatch[1] : "game";
+    if (properties.class && tool.name==="get_tree") args.class="LuaSourceContainer";
     for (const key of schema.required||[]) {
       if (Object.prototype.hasOwnProperty.call(args,key)) continue;
       const prop=properties[key]||{};
       if (prop.default!==undefined) args[key]=prop.default;
       else if (prop.type==="boolean") args[key]=false;
-      else if (prop.type==="integer"||prop.type==="number") args[key]=0;
+      else if (prop.type==="integer"||prop.type==="number") args[key]=key==="depth"?64:key==="limit"?2000:0;
       else if (prop.type==="array") args[key]=[];
       else if (prop.type==="object") args[key]={};
       else return null;
@@ -609,6 +610,62 @@
     if (properties.depth && !("depth" in args)) args.depth=64;
     if (properties.limit && !("limit" in args)) args.limit=2000;
     return {tool:tool.name,arguments:args,path:pathMatch?.[1]||"game"};
+  }
+
+  function collectScriptPaths(value) {
+    const found=new Set(), seen=new Set();
+    function visit(item, depth) {
+      if (depth>18 || item==null) return;
+      if (typeof item==="string") {
+        const trimmed=item.trim();
+        if ((trimmed.startsWith("{") || trimmed.startsWith("[")) && trimmed.length<200000) {
+          try { visit(JSON.parse(trimmed),depth+1); } catch (_) {}
+        }
+        return;
+      }
+      if (typeof item!=="object" || seen.has(item)) return;
+      seen.add(item);
+      if (Array.isArray(item)) { for (const child of item) visit(child,depth+1); return; }
+      const cls=String(item.class||item.className||item.ClassName||item.type||"");
+      const path=String(item.path||item.fullName||item.full_name||item.instancePath||"");
+      if (/^(Script|LocalScript|ModuleScript)$/.test(cls) && path) found.add(path);
+      for (const [key,child] of Object.entries(item)) {
+        if (typeof child==="string" && /^(path|fullName|full_name|instancePath)$/i.test(key) &&
+            /(?:^|\.)(?:Script|LocalScript|ModuleScript)$/.test(child)) found.add(child);
+        else visit(child,depth+1);
+      }
+    }
+    visit(value,0);
+    return Array.from(found).slice(0,30);
+  }
+
+  function isReadOnlyTool(tool) {
+    return !!tool && tool.annotations?.destructiveHint!==true &&
+      (tool.annotations?.readOnlyHint===true || /^\\[read\\](?:\\s|$)/i.test(String(tool.description||"")));
+  }
+
+  async function runReadOnlyFallback(plan, tools) {
+    const results=[];
+    const treeTool=tools.find(item=>item.name==="get_tree");
+    const sourceTool=tools.find(item=>item.name==="get_source");
+    if (plan.tool==="get_source") {
+      const outcome=await executeTool(plan);
+      return [{tool:plan.tool,...outcome}];
+    }
+    if (!isReadOnlyTool(treeTool) || !isReadOnlyTool(sourceTool))
+      return [{tool:plan.tool,ok:false,error:"Read-only tree/source tools are not both available."}];
+    const treeOutcome=await executeTool(plan);
+    results.push({tool:plan.tool,...treeOutcome});
+    if (!treeOutcome.ok) return results;
+    const paths=collectScriptPaths(treeOutcome.result);
+    for (const path of paths) {
+      const sourcePlan={tool:"get_source",arguments:{path},path};
+      const schemaError=validateAgainstSchema(sourcePlan.arguments,sourceTool.inputSchema||{type:"object"}, "arguments");
+      if (schemaError) { results.push({tool:"get_source",path,ok:false,error:schemaError}); continue; }
+      results.push({tool:"get_source",path,...await executeTool(sourcePlan)});
+    }
+    if (!paths.length) results.push({tool:"get_source",ok:false,error:"The tree result did not expose script paths in a recognized path/class structure; no source was changed."});
+    return results;
   }
 
   let assistantInspectTimer = null;
@@ -722,12 +779,12 @@
           const info=(window.__rustudioTools||[]).find(t=>t.name===readPlan.tool);
           const schemaError=validateAgainstSchema(readPlan.arguments,info?.inputSchema||{type:"object"},"arguments");
           if(schemaError) throw new Error(readPlan.tool+" schema mismatch: "+schemaError);
-          setStatus("Rustudio reading "+readPlan.path+"…");
-          const outcome=await executeTool(readPlan);
-          const envelope={rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:readPlan.tool,...outcome}]}};
+          setStatus(readPlan.tool==="get_tree" ? "Rustudio locating scripts…" : "Rustudio reading "+readPlan.path+"…");
+          const results=await runReadOnlyFallback(readPlan,window.__rustudioTools||[]);
+          const envelope={rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results}};
           await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n"+JSON.stringify(envelope)+
-            "\nThese are actual results from the connected Roblox Studio. Interpret them and continue the user's original task. Do not claim you lack Studio access or ask the user to paste results.");
-          setStatus(outcome.ok ? "Rustudio inspection completed" : "Rustudio inspection failed");
+            "\nThese are actual read-only results. If get_tree found scripts, their get_source results are included. Read and analyze the actual source; do not ask the user to paste code. Do not modify anything unless the user separately requested an edit.");
+          setStatus(results.every(item=>item.ok) ? "Rustudio source inspection completed" : "Rustudio inspection returned an error");
         } catch(e) {
           node.style.display="";
           node.textContent="Rustudio bridge could not execute the read request: "+e.message;
