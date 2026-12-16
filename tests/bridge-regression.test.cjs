@@ -208,3 +208,15 @@ test("Meta AI handoff falls back to native form submit only when button click le
   assert.match(handoff, /form\.requestSubmit\(button\)/);
   assert.match(handoff, /Never resend automatically after the form fallback/);
 });
+
+test("Meta AI standalone textarea falls back to Enter when send click does not submit", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\n  function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /stillSameDraft && !markerAfterClick && !form/);
+  assert.match(handoff, /button\.click -> keyboard\.enter/);
+  assert.match(handoff, /keyCode:13,which:13/);
+  assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keydown",enterInit\)\)/);
+  assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keypress",enterInit\)\)/);
+  assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keyup",enterInit\)\)/);
+});
