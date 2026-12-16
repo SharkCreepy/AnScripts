@@ -5,7 +5,7 @@
   const style = document.createElement("style");
   style.textContent = "#rustudio-chat-status{position:fixed;z-index:2147483646;display:flex;align-items:center;gap:9px;box-sizing:border-box;padding:9px 13px;border:1px solid rgba(148,163,184,.24);border-radius:13px;background:rgba(20,22,27,.97);color:#f3f4f6;box-shadow:0 5px 22px rgba(0,0,0,.24);font:12px/1.2 system-ui,sans-serif;backdrop-filter:blur(14px);cursor:pointer;pointer-events:auto}#rustudio-chat-status i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.13)}#rustudio-chat-status[data-on=true] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}#rustudio-chat-status span{font-weight:600;white-space:nowrap}#rustudio-chat-status small{margin-left:auto;color:#a1a1aa;font-size:11px;white-space:nowrap}#rustudio-chat-panel{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;width:min(360px,calc(100vw - 24px));padding:15px;border:1px solid rgba(148,163,184,.25);border-radius:14px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.4 system-ui,sans-serif}#rustudio-chat-panel[data-open=true]{display:block}#rustudio-chat-panel strong{display:block;margin-bottom:5px;font-size:14px}#rustudio-chat-panel p{margin:0 0 11px;color:#a1a1aa;font-size:12px}#rustudio-chat-panel input{display:block;box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #3f424b;border-radius:8px;background:#101116;color:#fff;font:13px system-ui}#rustudio-chat-panel button{padding:9px 12px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:650}#rustudio-chat-panel button:disabled{opacity:.45}#rustudio-chat-panel .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}#rustudio-chat-panel .secondary{background:#30333b;color:#eee}#rustudio-chat-panel .hint{margin-top:9px;font-size:11px;color:#a1a1aa}";
 
-  style.textContent += "#rustudio-tool-launcher{position:fixed;z-index:2147483646;right:12px;bottom:12px;padding:11px 14px;border:1px solid #555b68;border-radius:10px;background:#17191f;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 5px 22px #0008;pointer-events:auto}#rustudio-tool-console{position:fixed;z-index:2147483647;inset:8px 8px 8px auto;width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #454955;border-radius:14px;background:#15171d;color:#f4f4f5;box-shadow:0 12px 40px #0009;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-tool-console[data-open=true]{display:block}#rustudio-tool-console select,#rustudio-tool-console textarea{box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #414550;border-radius:8px;background:#0d0f14;color:#fff;font:12px/1.4 ui-monospace,monospace}#rustudio-tool-console textarea{min-height:130px;resize:vertical}#rustudio-tool-console button{padding:9px 12px;border:0;border-radius:8px;background:#eee;color:#111;font-weight:650}#rustudio-tool-console pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;padding:9px;background:#0b0c10;border-radius:8px}#rustudio-tool-console .muted{color:#a1a1aa;font-size:11px}";
+  style.textContent += "#rustudio-approval{position:fixed;z-index:2147483647;left:12px;right:12px;bottom:72px;margin:auto;max-width:520px;box-sizing:border-box;padding:14px;border:1px solid #b7791f;border-radius:12px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px #000b;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-approval[data-open=true]{display:block}#rustudio-approval strong{display:block;font-size:14px;margin-bottom:6px}#rustudio-approval p{margin:0 0 8px;color:#d4d4d8;font-size:12px}#rustudio-approval pre{max-height:24vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:8px;border-radius:8px;background:#0b0c10;color:#e5e7eb;font:11px/1.4 ui-monospace,monospace}#rustudio-approval .actions{display:flex;gap:8px}#rustudio-approval button{flex:1;padding:10px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:700}#rustudio-approval [data-reject]{background:#383b44;color:#fff}#rustudio-tool-launcher{position:fixed;z-index:2147483646;right:12px;bottom:12px;padding:11px 14px;border:1px solid #555b68;border-radius:10px;background:#17191f;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 5px 22px #0008;pointer-events:auto}#rustudio-tool-console{position:fixed;z-index:2147483647;inset:8px 8px 8px auto;width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #454955;border-radius:14px;background:#15171d;color:#f4f4f5;box-shadow:0 12px 40px #0009;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-tool-console[data-open=true]{display:block}#rustudio-tool-console select,#rustudio-tool-console textarea{box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #414550;border-radius:8px;background:#0d0f14;color:#fff;font:12px/1.4 ui-monospace,monospace}#rustudio-tool-console textarea{min-height:130px;resize:vertical}#rustudio-tool-console button{padding:9px 12px;border:0;border-radius:8px;background:#eee;color:#111;font-weight:650}#rustudio-tool-console pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;padding:9px;background:#0b0c10;border-radius:8px}#rustudio-tool-console .muted{color:#a1a1aa;font-size:11px}";
   document.documentElement.appendChild(style);
 
   const launcher = document.createElement("button");
@@ -26,6 +26,7 @@
   let bypass = false;
   let approvalGranted = false;
   let pendingMutations = [];
+  let approvalUI = null;
   let recentUserMessages = [];
   let activeTask = "";
   let executedCalls = new Map();
@@ -259,10 +260,42 @@
     }));
   }
 
+  function renderApprovalUI() {
+    if(!approvalUI) return;
+    const open=pendingMutations.length>0;
+    approvalUI.dataset.open=open?"true":"false";
+    approvalUI.querySelector("[data-count]").textContent=pendingMutations.length+" Studio change"+(pendingMutations.length===1?"":"s")+" waiting for approval";
+    approvalUI.querySelector("[data-details]").textContent=JSON.stringify(describePending(),null,2);
+  }
+
+  async function approveFromUI() {
+    if(!pendingMutations.length||busy) return;
+    const approve=approvalUI.querySelector("[data-approve]");
+    approve.disabled=true; busy=true;
+    try {
+      const outcome=await applyPendingChanges();
+      renderApprovalUI();
+      setStatus(outcome.results?.every(item=>item.ok)?"Approved Studio changes applied":"Some approved changes failed");
+      const feedback="[RUSTUDIO_BRIDGE_APPROVAL_JSON]\n"+JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"approval_result",result:outcome}})+"\nReport these actual results to the user. Verify successful changes by reading affected objects back. Do not perform additional writes without another approval.";
+      await submitPrompt(feedback);
+    } catch(error) {
+      setStatus("Approval error: "+(error.message||"unknown error"));
+    } finally {
+      busy=false; approve.disabled=false; renderApprovalUI();
+    }
+  }
+
+  function rejectFromUI() {
+    pendingMutations=[];
+    renderApprovalUI();
+    setStatus("Pending Studio changes rejected");
+  }
+
   async function applyPendingChanges() {
     if (!pendingMutations.length) return {ok:false,error:"There are no pending changes to approve."};
     const approved = pendingMutations.slice();
     pendingMutations = [];
+    renderApprovalUI();
     setStatus("Applying approved changes…");
     const results=[];
     for (let i=0;i<approved.length;i++) {
@@ -303,7 +336,7 @@
         "For a task requiring Studio access, first request the exact schema for the relevant tool using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Do not stop after announcing that you will inspect something.",
         "After the schema is returned, request execution using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. A single-call form is also accepted: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_tool_name\",\"params\":{}}}.",
         "Use exact parameter names and types from the returned schema. Do not wrap the protocol object in Markdown fences or add prose around a tool-control response.",
-        "Only tools explicitly marked read-only execute without confirmation. Every other tool, including tools with missing safety annotations, is queued for explicit user approval. Explain the exact queued tool and arguments; never claim it ran before approval.",
+        "Only tools explicitly marked read-only execute without confirmation. Other tools are queued in the extension's visible approval panel. Do not ask the user to type approval phrases or claim a queued tool has run.",
         "When a real tool result arrives, interpret it and continue the original task. Do not ask the user to paste the result JSON.",
         "When the task is complete, return {\"rustudio\":{\"version\":1,\"action\":\"done\",\"message\":\"user-facing answer\"}}.",
         "For Roblox Studio tasks, inspect before assuming. Read the full relevant script before proposing edits and verify approved changes afterward.",
@@ -456,8 +489,9 @@
       if (!pendingMutations.some(item=>item.key===callKey)) {
         if (pendingMutations.length>=8) return {ok:false,error:"Approval queue is full. Ask the user to review fewer changes."};
         pendingMutations.push({key:callKey,tool:call.tool,arguments:call.arguments});
+        renderApprovalUI();
       }
-      return {ok:false,approval_required:true,error:"Queued for explicit user approval. Do not attempt another write. Explain the exact proposed changes to the user and tell them to type 'approve pending changes' only if they want these queued operations executed."};
+      return {ok:false,approval_required:true,error:"Queued for user approval in the Rustudio extension panel. Do not retry the operation or ask the user to type an approval phrase."};
     }
     const r = await sendRuntime({type:"RUSTUDIO_MCP_TOOL",conversationId,name:call.tool,args:call.arguments});
     if (!r || !r.ok) return {ok:false,error:r && r.error || "Rustudio tool failed."};
@@ -554,7 +588,7 @@
       return true;
     }
     await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
-      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Read-only calls run directly; all other calls are queued until the user explicitly approves them. Never imply a queued write has already run. After approval, verify changes by reading the affected objects back.");
+      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Read-only calls run directly; all other calls are queued in the extension's approval panel. Never imply a queued write has already run. After approval, verify changes by reading the affected objects back.");
     return true;
   }
 
@@ -810,7 +844,7 @@
     const userText = readComposer(composer).trim();
     if (!userText || !connected) return;
     if (isCancel(userText)) {
-      pendingMutations=[]; setStatus("Pending changes discarded");
+      pendingMutations=[]; renderApprovalUI(); setStatus("Pending changes discarded");
       if(event){event.preventDefault();event.stopImmediatePropagation();}
       writeComposer(composer,"The pending Rustudio changes are cancelled. Do not apply them.");
       bypass=true; const cancelButton=sendButton(form); if(cancelButton)cancelButton.click();
@@ -831,6 +865,7 @@
     // A new user request starts a new approval scope; old queued writes cannot carry over.
     if(pendingMutations.length) {
       pendingMutations=[];
+      renderApprovalUI();
       setStatus("Previous pending changes discarded");
     }
     recentUserMessages.push(userText);
@@ -943,7 +978,7 @@
         const result=await executeTool({tool:name,arguments:args});
         output.textContent=JSON.stringify(result,null,2);
         if(result.approval_required) {
-          output.textContent += "\n\nApproval required. Review the queued operation, then type 'approve pending changes' in the Meta AI chat to run it, or 'cancel pending changes' to discard it.";
+          output.textContent += "\n\nQueued in the visible approval panel. Approve or reject it there.";
           setStatus("Tool awaiting your approval");
         } else setStatus(result.ok?"Rustudio tool completed":"Rustudio tool failed");
       }
@@ -977,6 +1012,14 @@
     // Render in the page layer, outside the chat composer DOM.
     if(!status.isConnected) document.body.appendChild(status);
     if(!launcher.isConnected) document.body.appendChild(launcher);
+    if(!approvalUI) {
+      approvalUI=document.createElement("section"); approvalUI.id="rustudio-approval";
+      approvalUI.innerHTML='<strong>Studio changes require approval</strong><p data-count></p><pre data-details></pre><div class="actions"><button data-reject>Reject changes</button><button data-approve>Approve and apply</button></div>';
+      document.body.appendChild(approvalUI);
+      approvalUI.querySelector("[data-approve]").addEventListener("click",approveFromUI);
+      approvalUI.querySelector("[data-reject]").addEventListener("click",rejectFromUI);
+      renderApprovalUI();
+    }
     if(!panel) {
       panel=document.createElement("div"); panel.id="rustudio-chat-panel";
       panel.innerHTML="<strong>Rustudio connection</strong><p>Connect once here. New Meta AI chats attach their own Rustudio session automatically.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect Rustudio</button></div><div class=\"hint\">Connection details are saved locally. Each chat gets an isolated MCP session automatically.</div><div class=\"row\"><button class=\"secondary\" data-tools>Open direct tool console</button></div>";
