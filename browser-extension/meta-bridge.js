@@ -332,10 +332,22 @@
     ], {protocol:"rustudio-bridge",version:1,action:"connect",connected:true,sessionInfo:sessionInfo});
   }
 
-  // Deliberately do not inject a setup protocol when a chat connects.
-  // Rustudio instructions are sent only in response to an explicit user task.
+  // Send bridge instructions once when Rustudio connects to a chat.
+  // Ordinary user messages are never rewritten with protocol text.
   async function ensureProtocolBootstrap() {
-    return;
+    if (!connected || !conversationId || bootstrappedConversations.has(conversationId)) return false;
+    if (busy || handoffInFlight) return false;
+    try {
+      setStatus("Sending Rustudio setup to " + platformName + "…");
+      await submitPrompt(buildConnectionBootstrap());
+      bootstrappedConversations.add(conversationId);
+      setStatus("Rustudio connected · ready");
+      return true;
+    } catch (error) {
+      setStatus("Rustudio connected · setup handoff failed");
+      recordExecutionEvent("connection bootstrap",platformName,"error",error.message || String(error));
+      return false;
+    }
   }
 
   async function connectCurrentConversation() {
@@ -1496,15 +1508,13 @@
       return;
     }
 
-    setStatus("Preparing Rustudio tools…");
-    try {
-      const enriched = "[RUSTUDIO_TASK_JSON]\n" + protocolPrompt(userText);
-      startResponseObserver();
-      await submitPrompt(enriched, userText, composer);
-      setStatus("Rustudio task delivered to Meta AI");
-    } catch (e) {
-      setStatus("Rustudio error: " + e.message);
-    } finally { busy = false; }
+    // The connection bootstrap already taught this chat how to call Rustudio.
+    // Let the user's message pass through the site's native send path unchanged.
+    // This removes the per-message composer rewrite that caused draft loss.
+    setStatus("Rustudio task detected · " + platformName);
+    startResponseObserver();
+    bypass = true;
+    setTimeout(() => { bypass = false; }, 0);
   }
 
 
