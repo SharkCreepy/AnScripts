@@ -581,14 +581,23 @@
     for (const call of payload.calls.slice(0,8)) {
       results.push({tool:call && call.tool || "unknown",...(await executeTool(call))});
     }
+    // Meta AI-generated tool calls use this observer path (not the direct
+    // user-pasted JSON path). Show actual MCP output here before attempting
+    // the fragile mobile composer handoff.
+    showDirectToolResults(results);
     toolRounds += 1;
     if (toolRounds >= MAX_TOOL_ROUNDS) {
       await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results,pendingChanges:describePending(),limitReached:true}}) +
         "\nStop tool use now. Explain what you found and any remaining limitation.");
       return true;
     }
-    await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
-      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Read-only calls run directly; all other calls are queued in the extension's approval panel. Never imply a queued write has already run. After approval, verify changes by reading the affected objects back.");
+    try {
+      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
+        "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Read-only calls run directly; all other calls are queued in the extension's approval panel. Never imply a queued write has already run. After approval, verify changes by reading the affected objects back.");
+    } catch (handoffError) {
+      const output=toolConsole && toolConsole.querySelector("[data-result]");
+      if(output) output.textContent += "\n\nMeta AI handoff failed: "+(handoffError.message||String(handoffError))+"\nThe MCP result above is the actual Rustudio response.";
+    }
     return true;
   }
 
