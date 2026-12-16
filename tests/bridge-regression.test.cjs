@@ -101,3 +101,16 @@ test("one-time bootstrap may use an empty focused composer but never a non-empty
   assert.match(source, /draftBeforeHandoff\.trim\(\) !== expected/);
   assert.match(source, /allowFocusedEmpty:true/);
 });
+
+
+test("protocol handoff supports provider send controls and native form submission", () => {
+  const start = source.indexOf("function sendButton(");
+  const end = source.indexOf("\n\n  let handoffInFlight", start);
+  const sender = source.slice(start, end);
+  assert.match(sender, /data-testid\*="send"/);
+  assert.match(sender, /aria-label/);
+  assert.doesNotMatch(sender, /filter\(el => el\.getClientRects\(\)\.length\)/);
+  assert.match(source, /form\.requestSubmit\(\)/);
+  assert.match(source, /await ensureProtocolBootstrap\(\)/);
+  assert.match(source, /connected = true;/);
+});
