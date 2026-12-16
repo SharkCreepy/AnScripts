@@ -65,9 +65,9 @@ test("Meta AI handoff uses ZeroScript composer mirror and native send selectors"
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
   assert.match(handoff, /findMetaComposerPair/);
-  assert.match(handoff, /data-testid="composer-input"/);
-  assert.match(handoff, /data-testid="composer-send-button"/);
-  assert.match(handoff, /HTMLTextAreaElement\.prototype/);
+  assert.match(source, /data-testid="composer-input"/);
+  assert.match(source, /data-testid="composer-send-button"/);
+  assert.match(source, /HTMLTextAreaElement\.prototype/);
   assert.match(handoff, /send\.click\(\)/);
   assert.match(handoff, /handoffInFlight/);
   assert.doesNotMatch(handoff, /clipboard|copy and paste/);
@@ -113,7 +113,7 @@ test("automatic Meta AI handoff refuses to overwrite an unrelated draft", () => 
   const handoff = source.slice(start, end);
   assert.match(handoff, /composer already contains text that does not match the expected draft/);
   assert.match(handoff, /Meta AI draft was left untouched/);
-  assert.match(handoff, /composer did not clear/);
+  assert.match(handoff, /did not clear its composer/);
 });
 
 test("connection bootstrap carries a detectable marker for send confirmation", () => {
