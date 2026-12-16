@@ -339,7 +339,7 @@
     if (busy || handoffInFlight) return false;
     try {
       setStatus("Sending Rustudio setup to " + platformName + "…");
-      await submitPrompt(buildConnectionBootstrap());
+      await submitPrompt(buildConnectionBootstrap(), "", null, {allowFocusedEmpty:true});
       bootstrappedConversations.add(conversationId);
       setStatus("Rustudio connected · ready");
       return true;
@@ -512,7 +512,7 @@
     return false;
   }
 
-  async function submitPrompt(value, expectedDraft = "", preferredComposer = null) {
+  async function submitPrompt(value, expectedDraft = "", preferredComposer = null, options = {}) {
     value = String(value == null ? "" : value);
     if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit; shorten the requested tool output or inspect a narrower result.");
     if (handoffInFlight) throw new Error("A previous AI chat handoff is still being checked. No duplicate was sent.");
@@ -541,7 +541,7 @@
       // Follow-up protocol messages are only allowed into a genuinely idle,
       // unfocused composer. This closes the race where a user starts typing
       // while the bridge is processing a tool result.
-      if (!expected && (document.activeElement === composer || composer.contains(document.activeElement))) {
+      if (!expected && !options.allowFocusedEmpty && (document.activeElement === composer || composer.contains(document.activeElement))) {
         throw new Error("You are typing in the chat. Your draft was left untouched; the Rustudio result remains in the extension console.");
       }
       captureAssistantBaseline();
