@@ -464,17 +464,10 @@
     el.focus();
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
       const target = String(value);
-      // Prefer the browser editing pipeline on mobile. execCommand("insertText")
-      // emits the input sequence used by real typing, allowing React-controlled
-      // textarea state to update rather than only changing the visible value.
-      try {
-        const length = String(el.value || "").length;
-        if (typeof el.setSelectionRange === "function") el.setSelectionRange(0, length);
-        const inserted = document.execCommand("insertText", false, target);
-        if (inserted && String(el.value || "").trim() === target.trim()) return;
-      } catch (_) {}
-
-      // Fallback for browsers where execCommand is unavailable.
+      // Use the native prototype setter so React's value tracker observes a
+      // DOM change when the following input event is dispatched. Do not return
+      // early from execCommand: mobile Chromium can report success without
+      // synchronizing the controlled component state.
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
       if (setter) setter.call(el, target);
@@ -487,26 +480,19 @@
       return;
     }
 
-    // Meta AI uses a React-controlled contenteditable. Replacing its children
-    // directly changes the DOM but often leaves React's internal editor state
-    // untouched, especially in mobile Chromium. Select the editor contents and
-    // insert through the browser editing pipeline first.
+    // Contenteditable providers: use the browser editing pipeline, then send
+    // an explicit input event so framework state receives a notification.
     try {
       const selection = window.getSelection();
       const range = document.createRange();
       range.selectNodeContents(el);
       selection.removeAllRanges();
       selection.addRange(range);
-      const inserted = document.execCommand("insertText", false, value);
-      if (inserted && readComposer(el).trim() === value.trim()) {
-        el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
-        return;
-      }
-    } catch (_) {}
-
-    // Fallback for editors that reject execCommand.
-    el.textContent = value;
-    el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
+      document.execCommand("insertText", false, String(value));
+    } catch (_) {
+      el.textContent = String(value);
+    }
+    el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:String(value)}));
     el.dispatchEvent(new Event("change", {bubbles:true}));
   }
 
