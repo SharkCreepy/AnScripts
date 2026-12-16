@@ -293,7 +293,7 @@
     if (envelope.action === "connect" || envelope.task !== undefined) envelope.toolDirectory = compactToolDirectory();
     const make = () => instructions.concat(JSON.stringify({rustudio:envelope})).join("\n\n");
     let output = make();
-    while (output.length > MAX_PROTOCOL_CHARS && envelope.toolDirectory.length) {
+    while (output.length > MAX_PROTOCOL_CHARS && Array.isArray(envelope.toolDirectory) && envelope.toolDirectory.length) {
       envelope.toolDirectory.pop();
       output = make();
     }
@@ -317,7 +317,7 @@
     }
     if (output.length > MAX_PROTOCOL_CHARS) {
       return "RUSTUDIO TASK " + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,
-        action:"task",task:String(envelope.task || "").slice(0,700)}});
+        action:"task",requestId:envelope.requestId,task:String(envelope.task || "").slice(0,700)}});
     }
     return output;
   }
@@ -644,7 +644,7 @@
       "Connected to the live Rustudio MCP session. JSON tool requests in your reply are executed by the extension.",
       "Choose exact tool names from the directory. Inspect unfamiliar schemas; fix validation errors. Never invent required values.",
       "Use get_tree before relying on Roblox Instance paths. Base each next step on actual tool results.",
-      "Return JSON for tool requests using call_tool or call_tools. Finish with action done and a user-facing message. Tools execute immediately. Never claim success without a real result."
+      "Return JSON for tool requests using call_tool or call_tools. Preserve requestId exactly in every response. Finish with action done and a user-facing message. Tools execute immediately. Never claim success without a real result."
     ], {protocol:"rustudio-bridge",version:1,requestId:activeRequestId,task:String(userText || "").slice(0,1600),sessionInfo:sessionInfo});
   }
 
