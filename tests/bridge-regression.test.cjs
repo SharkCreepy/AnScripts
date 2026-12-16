@@ -54,3 +54,15 @@ test("connection does not inject a protocol and handoffs stay bounded", () => {
   assert.match(source, /Array\.isArray\(envelope\.toolDirectory\)/);
   assert.match(source, /Preserve requestId exactly in every response/);
 });
+
+
+test("handoffs always use the current composer and refuse to overwrite focused drafts", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\n  function protocolPrompt(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /let composer = findComposer\(\)/);
+  assert.doesNotMatch(handoff, /preferredComposer && preferredComposer\.isConnected/);
+  assert.match(handoff, /document\.activeElement === composer/);
+  assert.match(handoff, /Your draft was left untouched/);
+  assert.match(handoff, /You are typing in the chat\. Your draft was left untouched/);
+});
