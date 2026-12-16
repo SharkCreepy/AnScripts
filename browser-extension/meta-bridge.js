@@ -498,10 +498,10 @@
   }
 
   function findMobileSendButton(composer) {
-    const root = composer?.parentElement?.parentElement?.parentElement || document;
+    const root = composer?.closest("form") || document;
     const candidates = Array.from(root.querySelectorAll('button,[role="button"]'));
     const scored = candidates.map(el => {
-      const label = [el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("data-testid"),el.innerText].filter(Boolean).join(" ").toLowerCase();
+      const label = [el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("data-testid"),el.className,el.innerText].filter(Boolean).join(" ").toLowerCase();
       const rect = el.getBoundingClientRect();
       let score = 0;
       if (/send|submit/.test(label)) score += 100;
