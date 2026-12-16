@@ -281,7 +281,7 @@
     const tools = (window.__rustudioTools || []).map(t => ({
       name:t.name,
       description:t.description || "",
-      readOnly:t.annotations?.readOnlyHint === true || /^\\[read\\](?:\\s|$)/i.test(String(t.description || ""))
+      readOnly:t.annotations?.readOnlyHint === true || /^\[read\](?:\s|$)/i.test(String(t.description || ""))
     }));
     approvalGranted = false;
     const envelope = {
