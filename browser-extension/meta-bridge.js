@@ -207,7 +207,7 @@
   }
 
   function buildBoundedProtocolMessage(instructions, envelope) {
-    envelope.toolDirectory = compactToolDirectory();
+    if (envelope.action === "connect" || envelope.task !== undefined) envelope.toolDirectory = compactToolDirectory();
     const make = () => instructions.concat(JSON.stringify({rustudio:envelope})).join("\n\n");
     let output = make();
     while (output.length > MAX_PROTOCOL_CHARS && envelope.toolDirectory.length) {
@@ -411,6 +411,8 @@
   }
 
   async function submitPrompt(value) {
+    value = String(value == null ? "" : value);
+    if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit; shorten the requested tool output or inspect a narrower result.");
     if (handoffInFlight) throw new Error("A previous AI chat handoff is still being checked. No duplicate was sent.");
     handoffInFlight = true;
     bypass = true;
@@ -919,15 +921,13 @@
     // request to call an MCP tool. Return the already-fetched live session
     // context into the same Meta AI conversation so the model can confirm it.
     if (action === "connect") {
-      const connection = {
-        connected: !!connected,
-        sessionInfo: sessionInfo || {available:false,error:"No session information was returned by Rustudio."},
-        toolDirectory: compactToolDirectory()
-      };
-      setStatus(connected ? "Sending Studio session to Meta AI…" : "Rustudio connection unavailable");
-      await submitPrompt("[RUSTUDIO_BRIDGE_CONNECTION_JSON]\n" +
-        JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"connection_result",...connection}}) +
-        "\nUse this actual connection result. Confirm the bridge status and summarize the supplied Studio session details. Do not claim the session information is unavailable if it is present. If connected is false, report the actual error.");
+      const connectionMessage = buildBoundedProtocolMessage([
+        "[RUSTUDIO_BRIDGE_CONNECTION_JSON]",
+        "Use this actual connection result. Confirm bridge status and summarize supplied Studio session details. Never claim information is unavailable when present."
+      ], {protocol:"rustudio-bridge",version:1,action:"connection_result",connected:!!connected,
+        sessionInfo:sessionInfo || {available:false,error:"No session information was returned by Rustudio."}});
+      setStatus(connected ? "Sending Studio session to "+platformName+"…" : "Rustudio connection unavailable");
+      await submitPrompt(connectionMessage);
       return true;
     }
     if (action === "inspect_tools") {
@@ -936,7 +936,7 @@
         return true;
       }
       const tools = window.__rustudioTools || [];
-      const requested = [...new Set(requestedTools)].slice(0,4);
+      const requested = [...new Set(requestedTools)].slice(0,2);
       const schemas = [];
       for (const name of requested) {
         const tool = tools.find(item => item.name === name);
@@ -945,10 +945,22 @@
           continue;
         }
         inspectedToolSchemas.add(name);
-        schemas.push({name,description:tool.description || "",inputSchema:tool.inputSchema || {type:"object",properties:{}},annotations:tool.annotations || {}});
+        const source = tool.inputSchema || {};
+        const properties = {};
+        for (const [key,field] of Object.entries(source.properties || {}).slice(0,18)) {
+          properties[key] = {type:field.type || "any",
+            ...(field.description?{description:String(field.description).slice(0,100)}:{}),
+            ...(Array.isArray(field.enum)?{enum:field.enum.slice(0,8)}:{}),
+            ...(field.items?.type?{items:{type:field.items.type}}:{})};
+        }
+        schemas.push({name,description:String(tool.description || "").slice(0,120),
+          inputSchema:{type:source.type || "object",required:(source.required || []).slice(0,18),properties,
+            ...(source.additionalProperties===false?{additionalProperties:false}:{})}});
       }
-      await submitPrompt("[RUSTUDIO_BRIDGE_SCHEMAS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_schemas",schemas}}) +
-        "\nUse these exact schemas. Return only a valid JSON envelope with rustudio.action set to call_tools, inspect_tools, or done. Do not add Markdown or prose around tool-control JSON.");
+      await submitPrompt(buildBoundedProtocolMessage([
+        "[RUSTUDIO_BRIDGE_SCHEMAS_JSON]",
+        "Use these exact schemas. Return JSON with rustudio.action call_tools, inspect_tools, or done. No Markdown."
+      ], {protocol:"rustudio-bridge",version:1,action:"tool_schemas",schemas}));
       return true;
     }
     if (action === "done" || payload.done === true) {
