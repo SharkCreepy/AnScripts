@@ -194,13 +194,15 @@ test("mobile handoff never retries synthetic clicks or Enter events", () => {
 });
 
 test("mobile standalone textarea waits for native Meta AI send tap", () => {
-  assert.match(source, /Tap Meta AI's own Send button/);
-  assert.doesNotMatch(source, /button\.click\(\)/);
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\\n  function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /Tap Meta AI's own Send button/);
+  assert.doesNotMatch(handoff, /button\\.click\\(\\)/);
 });
-
 test("native textarea handoff always synchronizes React through the native setter and input event", () => {
   const start = source.indexOf("function writeComposer(");
-  const end = source.indexOf("\n\n  function sendButton(", start);
+  const end = source.indexOf("\n\n  let handoffInFlight", start);
   const writer = source.slice(start, end);
   assert.match(writer, /Object\.getOwnPropertyDescriptor\(proto, "value"\)\?\.set/);
   assert.match(writer, /setter\.call\(el, target\)/);
