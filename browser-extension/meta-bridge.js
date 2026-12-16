@@ -664,8 +664,8 @@
     const mirroredText = pair.textarea ? pair.textarea.value.trim() : "";
     // Prefer the visible Lexical editor; the hidden React mirror can lag behind
     // after Meta consumes a message on mobile.
-    if (visibleText !== String(value).trim()) return true;
-    if (!pair.visibleEditor && mirroredText !== String(value).trim()) return true;
+    if (visibleText !== beforeText.trim()) return true;
+    if (!pair.visibleEditor && mirroredText !== beforeText.trim()) return true;
     const stop = document.querySelector('[data-testid="composer-stop-button"]');
     if (stop && stop.isConnected && stop.getBoundingClientRect().width > 0) return true;
     const send = document.querySelector('[data-testid="composer-send-button"]');
@@ -713,7 +713,9 @@
       if (!send || send.disabled || send.getAttribute("aria-disabled") === "true") {
         throw new Error("Meta AI send button became unavailable before dispatch.");
       }
-      const composerBeforeSend = metaComposerText(pair);
+      const composerBeforeSend = pair.visibleEditor
+        ? (pair.visibleEditor.innerText || pair.visibleEditor.textContent || "").trim()
+        : metaComposerText(pair).trim();
       send.click();
 
       const accepted = await waitForMeta(() => metaHandoffAccepted(value, composerBeforeSend), 10000);
