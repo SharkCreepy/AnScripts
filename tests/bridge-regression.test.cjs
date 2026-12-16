@@ -60,7 +60,7 @@ test("handoffs always use the current composer and refuse to overwrite focused d
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("\n  function protocolPrompt(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /let composer = findComposer\(\)/);
+  assert.match(handoff, /let composer = findComposer\(preferredComposer\)/);
   assert.doesNotMatch(handoff, /preferredComposer && preferredComposer\.isConnected/);
   assert.match(handoff, /document\.activeElement === composer/);
   assert.match(handoff, /Your draft was left untouched/);
