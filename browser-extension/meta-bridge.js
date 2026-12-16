@@ -611,12 +611,7 @@
 
       // No safe deterministic dispatch matched. Ask the model once to emit
       // a bridge envelope, with a concrete single-call example.
-      const treeTool = (window.__rustudioTools || []).find(t =>
-        t.name === "get_tree" &&
-        (t.annotations?.readOnlyHint === true || /^\\[read\\](?:\\s|$)/i.test(String(t.description || "")))
-      );
-      if (treeTask && treeTool && !executedCalls.has("get_tree:"+JSON.stringify({path:treeTask[1]}))) {
-        lastProcessed = raw;
+      lastProcessed = raw;
         protocolRetryUsed = true;
         observerLock = true;
         node.style.display = "none";
