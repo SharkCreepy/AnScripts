@@ -899,7 +899,7 @@
 
   function captureAssistantBaseline() {
     const baseline=new Map();
-    for(const node of getAssistantNodes()) baseline.set(node,(node.innerText||node.textContent||"").trim());
+    for(const node of getAssistantNodes()) baseline.set(node,String(node.textContent||"").trim());
     assistantBaseline=baseline;
   }
 
@@ -1496,7 +1496,7 @@
     const refusalPattern2 = /\b(no|don't|do not|cannot|can't)\b.{0,140}\b(have|see|access|run|execute|connected|available)\b.{0,80}\b(Rustudio\s+)?(bridge\s+)?tools?\b/i;
     for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 80); i--) {
       const candidate = nodes[i];
-      const candidateText = (candidate.innerText || candidate.textContent || "").trim();
+      const candidateText = String(candidate.textContent || "").trim();
       if (!candidateText || (assistantBaseline.has(candidate) && assistantBaseline.get(candidate) === candidateText)) continue;
       if (!node) { node = candidate; raw = candidateText; }
       if (parseJsonReply(candidateText) || refusalPattern.test(candidateText) || refusalPattern2.test(candidateText) || looksLikeToolRefusal(candidateText)) {
