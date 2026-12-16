@@ -178,3 +178,37 @@ test("execution result JSON remains copyable without a copy-paste handoff", () =
   assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
   assert.doesNotMatch(source, /data-copy-handoff/);
 });
+
+
+test("connection bootstrap is a handshake and never requests game inspection", () => {
+  const start = source.indexOf("function buildConnectionBootstrap()");
+  const end = source.indexOf("\n\n  // Send bridge instructions", start);
+  const bootstrap = source.slice(start, end);
+  assert.match(bootstrap, /action:"done"/);
+  assert.match(bootstrap, /Do not call get_tree or any other tool now/);
+  assert.doesNotMatch(bootstrap, /compactToolDirectory/);
+  assert.doesNotMatch(bootstrap, /action:"connect"/);
+});
+
+test("Android response scanning is bounded and mutation-driven", () => {
+  const start = source.indexOf("function getAssistantNodes()");
+  const end = source.indexOf("\n  function captureAssistantBaseline()", start);
+  const scanner = source.slice(start, end);
+  assert.match(scanner, /protocolNodes.length - 140/);
+  assert.match(scanner, /nodes.length - 40/);
+  assert.match(scanner, /textContent/);
+  assert.doesNotMatch(scanner, /innerText/);
+  const observerStart = source.indexOf("function startResponseObserver()");
+  const observerEnd = source.indexOf("\n  function inspectLatestAssistant()", observerStart);
+  const observer = source.slice(observerStart, observerEnd);
+  assert.match(observer, /MutationObserver/);
+  assert.doesNotMatch(observer, /setInterval/);
+});
+
+test("MCP connection reuses initialized session and has a request timeout", () => {
+  const background = fs.readFileSync("browser-extension/background.js", "utf8");
+  assert.match(background, /setTimeout\(\(\) => controller\.abort\(\), 25000\)/);
+  assert.match(background, /attachConversation\(conversationId, preinitialized = null\)/);
+  assert.match(background, /preinitialized \|\| await initializeMcp/);
+  assert.match(background, /attachConversation\(message\.conversationId,connection\)/);
+});
