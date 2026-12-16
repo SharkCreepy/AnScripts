@@ -324,14 +324,16 @@
   }
 
   function buildConnectionBootstrap() {
+    // Connection is a handshake only. Do not expose the tool directory or
+    // invite Meta AI to inspect the game until the user actually asks a task.
     return buildBoundedProtocolMessage([
       "[RUSTUDIO_BRIDGE_CONNECTION_JSON]",
-      "RUSTUDIO BRIDGE CONNECTED",
-      "Use connected Rustudio tools; JSON tool requests in replies are executed by this extension.",
-      "Choose exact catalogue names. Inspect schemas when needed; correct validation errors. Never invent required values.",
-      "For every Roblox path, first call get_tree on game and use only an exact path returned by that result. Never guess names or paths; if a path is absent, inspect its parent and choose an existing child. Do not call get_source on an unverified path.",
-      "Return JSON for tool requests; finish with action done and a user-facing message. Tools execute immediately. Never claim success without a real result."
-    ], {protocol:"rustudio-bridge",version:1,action:"connect",connected:true,sessionInfo:sessionInfo});
+      "RUSTUDIO BRIDGE CONNECTED.",
+      "This message only confirms the bridge is available. Do not call get_tree or any other tool now.",
+      "Wait for the user's next request. When a Roblox Studio task is requested, use the exact tools available through this bridge.",
+      "For every Roblox path, first call get_tree on game and use only exact paths returned by that result. Never invent paths. Do not call get_source on an unverified path.",
+      "Reply with one JSON envelope confirming setup is complete; action must be done."
+    ], {protocol:"rustudio-bridge",version:1,action:"done",message:"Rustudio bridge connected. Waiting for your task."});
   }
 
   // Send bridge instructions once when Rustudio connects to a chat.
@@ -339,10 +341,17 @@
   async function ensureProtocolBootstrap() {
     if (!connected || !conversationId || bootstrappedConversations.has(conversationId) || bootstrapAttemptedConversations.has(conversationId)) return false;
     if (busy || handoffInFlight) return false;
-    bootstrapAttemptedConversations.add(conversationId);
+    const composerPair = findMetaComposerPair();
+    if (metaComposerText(composerPair).trim()) {
+      // Never compete with a user's draft. Leave bootstrap eligible for a later
+      // explicit reconnect instead of permanently marking this chat attempted.
+      setStatus("Rustudio connected · setup waiting for an empty composer");
+      return false;
+    }
     try {
       setStatus("Sending Rustudio setup to " + platformName + "…");
       await submitPrompt(buildConnectionBootstrap(), "", null, {allowFocusedEmpty:true});
+      bootstrapAttemptedConversations.add(conversationId);
       bootstrappedConversations.add(conversationId);
       setStatus("Rustudio connected · ready");
       return true;
@@ -836,13 +845,12 @@
   }
 
   function getAssistantNodes() {
-    // Provider DOMs differ and change frequently. Use semantic selectors plus
-    // common Qwen / DeepSeek message containers, then de-duplicate nested nodes.
+    // Keep DOM work bounded on Android. Avoid innerText (layout reads) and
+    // broad scans of hundreds of large nested containers on every mutation.
     const selectors = [
       '[data-message-author-role="assistant"]',
       '[data-testid*="message"]',
       '[data-testid*="response"]',
-      '[data-testid*="chat"]',
       '[data-message-id]',
       '[data-testid*="message-content"]',
       '[class*="message-content"]',
@@ -850,63 +858,43 @@
       '.ds-markdown',
       '.markdown',
       '[role="article"]',
-      '[dir="auto"]',
       'pre',
-      'code',
-      'main [class*="message"]',
-      '[role="main"] [class*="message"]'
+      'code'
     ];
     const found = new Set();
-
-    // Meta AI mobile has shipped response layouts that do not expose stable
-    // assistant/message attributes. Search a bounded set of recent text
-    // containers for the actual bridge envelope before relying on selectors.
-    // This is only called while a Rustudio task is active (observer/poll path).
+    const isEligible = el => {
+      if (!el || !el.isConnected || isRustudioUI(el) ||
+          el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) return false;
+      const userBubble = el.closest('[data-message-author-role="user"],[data-role="user"],[data-author="user"],[data-testid*="user-message"],[class*="user-message"],[class*="message-user"]');
+      return !userBubble;
+    };
     try {
-      const protocolNodes = document.querySelectorAll('p,pre,code,div,span,article,section');
-      for (let i = Math.max(0, protocolNodes.length - 900); i < protocolNodes.length; i++) {
+      const protocolNodes = document.querySelectorAll('p,pre,code,[data-testid*="message"],[data-message-id"],[class*="message-content"]');
+      for (let i = Math.max(0, protocolNodes.length - 140); i < protocolNodes.length; i++) {
         const el = protocolNodes[i];
-        if (!el || !el.isConnected || status.contains(el) || isRustudioUI(el) ||
-            el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
-        const text = (el.innerText || el.textContent || "").trim();
-        if (text.length < 20 || text.length > 30000 || !text.includes('"rustudio"') ||
-            !parseJsonReply(text)) continue;
-        const userBubble = el.closest('[data-message-author-role="user"],[data-role="user"],[data-author="user"],[data-testid*="user-message"],[class*="user-message"],[class*="message-user"]');
-        if (!userBubble) found.add(el);
+        if (!isEligible(el)) continue;
+        const text = String(el.textContent || "").trim();
+        if (text.length >= 20 && text.length <= 18000 &&
+            text.includes('"rustudio"') && parseJsonReply(text)) found.add(el);
       }
     } catch (_) {}
-
     for (const selector of selectors) {
       let nodes = [];
       try { nodes = document.querySelectorAll(selector); } catch (_) {}
-      for (let i = Math.max(0, nodes.length - 100); i < nodes.length; i++) {
+      for (let i = Math.max(0, nodes.length - 40); i < nodes.length; i++) {
         const el = nodes[i];
-        if (!el || !el.isConnected || status.contains(el) ||
-            isRustudioUI(el) ||
-            el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
-        const text = (el.innerText || el.textContent || "").trim();
-        // Broad provider selectors also match user bubbles and the bridge's
-        // own injected handoffs. Never interpret those as assistant output.
-        const userBubble = el.closest('[data-message-author-role="user"],[data-role="user"],[data-author="user"],[data-testid*="user-message"],[class*="user-message"],[class*="message-user"]');
-        const bridgeHandoff = /^\[(?:RUSTUDIO_TASK_JSON|RUSTUDIO_BRIDGE_[A-Z_]+|RUSTUDIO_PROTOCOL_ERROR)\]/i.test(text);
-        if (!userBubble && !bridgeHandoff && text.length >= 10 && text.length <= 30000) found.add(el);
+        if (!isEligible(el)) continue;
+        const text = String(el.textContent || "").trim();
+        const bridgeHandoff = /^\\[(?:RUSTUDIO_TASK_JSON|RUSTUDIO_BRIDGE_[A-Z_]+|RUSTUDIO_PROTOCOL_ERROR)\\]/i.test(text);
+        if (!bridgeHandoff && text.length >= 10 && text.length <= 18000) found.add(el);
       }
     }
-    // Prefer the deepest useful node for each text block; the same response
-    // commonly appears in several nested wrappers.
-    const candidates = Array.from(found).filter(el => {
-      const text = (el.innerText || el.textContent || "").trim();
-      return !Array.from(el.children || []).some(child => {
-        const childText = (child.innerText || child.textContent || "").trim();
-        return childText.length >= 10 && childText === text;
-      });
-    });
-    return candidates.sort((a,b) => {
+    return Array.from(found).sort((a,b) => {
       if (a === b) return 0;
       const relation = a.compareDocumentPosition(b);
       return relation & Node.DOCUMENT_POSITION_FOLLOWING ? -1 :
         relation & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
-    }).slice(-80);
+    }).slice(-40);
   }
 
   function captureAssistantBaseline() {
@@ -1461,8 +1449,11 @@
       // text node rather than inserting a new message element. Watch both,
       // but debounce to one bounded scan instead of scanning per token.
       let relevant = false;
-      for (const record of records) {
-        if (hasAssistantContentMutation(record)) { relevant = true; break; }
+      // Mutation batches can be very large while Meta streams. Only inspect
+      // the newest bounded slice; one relevant change is enough to schedule
+      // a single debounced response scan.
+      for (let i = records.length - 1, min = Math.max(-1, records.length - 121); i > min; i--) {
+        if (hasAssistantContentMutation(records[i])) { relevant = true; break; }
       }
       if (!relevant) return;
       observerScheduleTimer = setTimeout(() => {
@@ -1472,12 +1463,8 @@
     });
     responseObserver.observe(chatRoot, {childList:true, characterData:true, subtree:true});
     recordExecutionEvent("response observer",platformName,"armed","Watching the active chat for assistant output; text-node replacements are included.");
-    // Some Meta AI mobile builds update the response without producing a
-    // mutation under the observed page root. Poll only during an active task
-    // as a low-frequency fallback; never scan continuously while idle.
-    assistantPollTimer = setInterval(() => {
-      if (activeTask && !busy && !observerLock) inspectLatestAssistantNow();
-    }, 1400);
+    // Mutation-driven only: no repeating DOM scans on Android. This avoids
+    // background polling competing with Meta's streaming renderer and keyboard.
   }
 
   function inspectLatestAssistant() {
