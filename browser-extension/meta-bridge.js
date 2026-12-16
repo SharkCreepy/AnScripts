@@ -114,6 +114,7 @@
   let approvalUI = null;
   let recentUserMessages = [];
   let activeTask = "";
+  let assistantBaseline = new Map();
   let executedCalls = new Map();
   let inspectedToolSchemas = new Set();
   let executionLog = [];
@@ -348,6 +349,7 @@
       const composer = findComposer();
       if (!composer) throw new Error("Meta AI message box was not found.");
       const form = composer.closest("form");
+      captureAssistantBaseline();
       recordExecutionEvent("result handoff","Meta AI","running","Preparing protocol message for the chat composer.");
       writeComposer(composer, value);
 
@@ -546,6 +548,12 @@
       return relation & Node.DOCUMENT_POSITION_FOLLOWING ? -1 :
         relation & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
     }).slice(-80);
+  }
+
+  function captureAssistantBaseline() {
+    const baseline=new Map();
+    for(const node of getAssistantNodes()) baseline.set(node,(node.innerText||node.textContent||"").trim());
+    assistantBaseline=baseline;
   }
 
   function parseJsonReply(raw) {
@@ -1071,6 +1079,10 @@
     for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 80); i--) {
       const candidate = nodes[i];
       const candidateText = (candidate.innerText || candidate.textContent || "").trim();
+      // Ignore protocol-shaped messages that were already present before the
+      // current user turn or internal result handoff. Some Meta AI layouts
+      // reuse message wrappers, so a changed baseline node is still eligible.
+      if (assistantBaseline.has(candidate) && assistantBaseline.get(candidate) === candidateText) continue;
       if (candidateText && (parseJsonReply(candidateText) || refusalPattern.test(candidateText) || refusalPattern2.test(candidateText) || looksLikeToolRefusal(candidateText))) {
         node = candidate;
         raw = candidateText;
@@ -1137,7 +1149,14 @@
   }
 
   async function submitUserMessage(composer, form, event) {
-    if (busy || bypass) return;
+    if (busy || bypass || observerLock || handoffInFlight) {
+      if(event && (observerLock || handoffInFlight)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setStatus("Rustudio is finishing the current tool step. Your message remains in the composer.");
+      }
+      return;
+    }
     const userText = readComposer(composer).trim();
     if (!userText || !connected) return;
     if (isCancel(userText)) {
@@ -1168,6 +1187,7 @@
     recentUserMessages.push(userText);
     if(recentUserMessages.length>8) recentUserMessages.shift();
     activeTask=userText;
+    captureAssistantBaseline();
     executedCalls.clear();
     inspectedToolSchemas = new Set();
     busy = true;
