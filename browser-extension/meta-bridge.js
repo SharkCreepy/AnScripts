@@ -460,6 +460,59 @@
     return el.tagName === "TEXTAREA" || el.tagName === "INPUT" ? el.value : el.innerText || el.textContent || "";
   }
 
+  // React's public DOM surface does not expose component handlers. Meta AI's
+  // mobile composer is React-controlled, so locate the current props/fiber on
+  // the live element and invoke only the composer change/send callbacks.
+  function reactPropsFor(el) {
+    if (!el) return null;
+    for (const key of Object.keys(el)) {
+      if (key.startsWith("__reactProps$") || key.startsWith("__reactEventHandlers$")) {
+        const props = el[key];
+        if (props && typeof props === "object") return props;
+      }
+    }
+    for (const key of Object.keys(el)) {
+      if (!key.startsWith("__reactFiber$")) continue;
+      let fiber = el[key];
+      for (let depth = 0; fiber && depth < 8; depth++, fiber = fiber.return) {
+        const props = fiber.memoizedProps || fiber.pendingProps;
+        if (props && typeof props === "object" &&
+            (typeof props.onChange === "function" || typeof props.onClick === "function")) return props;
+      }
+    }
+    return null;
+  }
+
+  function invokeReactHandler(el, handlerName) {
+    const handler = reactPropsFor(el)?.[handlerName];
+    if (typeof handler !== "function") return false;
+    const event = {
+      target: el, currentTarget: el, nativeEvent: new Event(handlerName === "onChange" ? "input" : "click", {bubbles:true}),
+      bubbles: true, cancelable: true, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() {}, stopImmediatePropagation() {},
+      persist() {}
+    };
+    handler(event);
+    return true;
+  }
+
+  function findMobileSendButton(composer) {
+    const root = composer?.parentElement?.parentElement?.parentElement || document;
+    const candidates = Array.from(root.querySelectorAll('button,[role="button"]'));
+    const scored = candidates.map(el => {
+      const label = [el.getAttribute("aria-label"),el.getAttribute("title"),el.getAttribute("data-testid"),el.innerText].filter(Boolean).join(" ").toLowerCase();
+      const rect = el.getBoundingClientRect();
+      let score = 0;
+      if (/send|submit/.test(label)) score += 100;
+      if (/stop|cancel|voice|attach|upload/.test(label)) score -= 200;
+      if (rect.width > 0 && rect.height > 0) score += 10;
+      if (el.disabled || el.getAttribute("aria-disabled") === "true") score -= 500;
+      return {el,score};
+    }).sort((a,b)=>b.score-a.score);
+    return scored[0]?.score >= 100 ? scored[0].el : null;
+  }
+
   function writeComposer(el, value) {
     el.focus();
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
@@ -577,25 +630,32 @@
       captureAssistantBaseline();
       recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message without replacing an unrelated draft.");
       writeComposer(composer, value);
-      // Meta AI's mobile textarea is synchronized through the native
-      // value setter and input/change events above. Do not call private
-      // React props: they are not exposed consistently and are not required.
-      if (composer.tagName === "TEXTAREA" || composer.tagName === "INPUT") {
-        recordExecutionEvent("composer sync",platformName,"detected",
-          "Protocol inserted through the native textarea value setter and input/change events.");
+      let reactChange = false;
+      try { reactChange = invokeReactHandler(composer, "onChange"); } catch (error) {
+        recordExecutionEvent("react composer sync",platformName,"error",error.message || String(error));
       }
-
-      // React-controlled editors can reject programmatic insertion. Verify the
-      // actual editor state before attempting to send anything.
+      composer.dispatchEvent(new Event("input", {bubbles:true}));
+      composer.dispatchEvent(new Event("change", {bubbles:true}));
       if (readComposer(composer).trim() !== String(value).trim()) {
-        throw new Error("AI chat composer did not retain the protocol message; nothing was sent.");
+        throw new Error("Meta AI did not retain the protocol JSON in its mobile composer.");
       }
-      // Mobile browsers do not permit extensions to synthesize a trusted
-      // tap on the provider's send button. Avoid synthetic provider actions:
-      // leave the JSON in the composer and wait for the user to tap Send.
-      recordExecutionEvent("mobile send",platformName,"waiting",
-        "JSON is ready in Meta AI. Tap Meta AI's own Send button to deliver it; the bridge is waiting for the sent message.");
-      setStatus("Tap Meta AI Send to deliver Rustudio JSON");
+      recordExecutionEvent("composer sync",platformName,reactChange?"success":"detected",
+        reactChange ? "Native textarea value and Meta AI React onChange were synchronized." :
+          "Protocol inserted through native textarea value setter and input/change events.");
+      const sendButton = findMobileSendButton(composer);
+      let reactSend = false;
+      if (sendButton) {
+        try { reactSend = invokeReactHandler(sendButton, "onClick"); } catch (error) {
+          recordExecutionEvent("react send",platformName,"error",error.message || String(error));
+        }
+        if (!reactSend) {
+          try { sendButton.click(); } catch (_) {}
+        }
+      }
+      recordExecutionEvent("mobile send",platformName,"running",
+        sendButton ? "Invoked Meta AI's live mobile Send control; verifying delivery." :
+          "No enabled Meta AI Send control was found; waiting for the provider's send control.");
+      setStatus("Sending Rustudio JSON to Meta AI…");
       const deadline = Date.now() + 90000;
       while (Date.now() < deadline) {
         if (handoffVisibleOutsideComposer(value)) {
