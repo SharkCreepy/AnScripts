@@ -129,7 +129,7 @@ test("connection bootstrap carries a detectable marker for send confirmation", (
 
 
 test("response observer recognizes text-node replacements", () => {
-  const helper = vm.runInNewContext("(" + extractFunction("hasAssistantContentMutation", "startResponseObserver") + ")");
+  const helper = vm.runInNewContext("(" + extractFunction("hasAssistantContentMutation", "startResponseObserver") + ")", {isRustudioUI: () => false});
   const parent = {nodeType:1, parentElement:null, closest:()=>null};
   const textNode = {nodeType:3, textContent:'{"rustudio":{"action":"call_tool"}}', parentElement:parent};
   const textReplacement = {type:"childList",target:parent,addedNodes:[textNode]};
