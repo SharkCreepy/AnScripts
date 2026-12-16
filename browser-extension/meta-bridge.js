@@ -486,13 +486,16 @@
     bypass = true;
     let accepted = false;
     try {
-      let composer = preferredComposer && preferredComposer.isConnected ? preferredComposer : findComposer();
-      // Chat sites often unmount/remount their editor while processing a send.
-      // Wait for the replacement editor instead of failing and losing the task.
+      // Always target the currently active page composer first. A connected
+      // preferredComposer can be a stale editor left behind after a mobile
+      // chat re-render; writing to it can make the user's real draft disappear.
+      let composer = findComposer();
+      // Wait for the replacement editor instead of writing into a stale node.
       for (let attempt = 0; !composer && attempt < 32; attempt++) {
         await waitForHandoff(250);
-        composer = preferredComposer && preferredComposer.isConnected ? preferredComposer : findComposer();
+        composer = findComposer();
       }
+      if (!composer && preferredComposer && preferredComposer.isConnected) composer = preferredComposer;
       if (!composer) throw new Error("AI chat composer is temporarily unavailable. Your original message was not replaced; wait for the chat input to return and retry.");
       const form = composer.closest("form");
       const draftBeforeHandoff = readComposer(composer);
@@ -501,6 +504,12 @@
         throw new Error(draftBeforeHandoff.trim()
           ? "Your draft was left untouched. Send or clear it before the Rustudio handoff."
           : "The chat composer changed before handoff; no text was replaced.");
+      }
+      // Follow-up protocol messages are only allowed into a genuinely idle,
+      // unfocused composer. This closes the race where a user starts typing
+      // while the bridge is processing a tool result.
+      if (!expected && (document.activeElement === composer || composer.contains(document.activeElement))) {
+        throw new Error("You are typing in the chat. Your draft was left untouched; the Rustudio result remains in the extension console.");
       }
       captureAssistantBaseline();
       recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message without replacing an unrelated draft.");
