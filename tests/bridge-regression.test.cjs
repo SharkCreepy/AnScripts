@@ -146,7 +146,11 @@ test("response observer reports its activation and first scan state", () => {
 
 
 test("Meta AI tool-call dialect normalizes args and params", () => {
-  const normalize = vm.runInNewContext("(" + extractFunction("normalizeToolCall", "processProtocolReply") + ")");
+  const start = source.indexOf("  function normalizeToolCall(");
+  const end = source.indexOf("\n  async function processProtocolReply(", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const normalize = vm.runInNewContext("(" + source.slice(start, end).trim() + ")");
   const argsCall = normalize({action:"call_tool",tool:"get_tree",args:{path:"game"}});
   assert.equal(argsCall.tool,"get_tree");
   assert.deepEqual(JSON.parse(JSON.stringify(argsCall.arguments)),{path:"game"});
