@@ -66,9 +66,10 @@ test("handoffs always use the current composer and refuse to overwrite focused d
   const handoff = source.slice(start, end);
   assert.match(handoff, /let composer = findComposer\(preferredComposer\)/);
   assert.doesNotMatch(handoff, /preferredComposer && preferredComposer\.isConnected/);
-  assert.match(handoff, /document\.activeElement === composer/);
-  assert.match(handoff, /Your draft was left untouched/);
-  assert.match(handoff, /You are typing in the chat\. Your draft was left untouched/);
+  assert.match(handoff, /JSON results are queued safely until the current draft is sent or cleared/);
+  assert.match(handoff, /The JSON result is preserved in the Rustudio console/);
+  assert.match(handoff, /draftBeforeHandoff !== "" && draftBeforeHandoff !== expected/);
+  assert.doesNotMatch(handoff, /You are typing in the chat\. Your draft was left untouched/);
 });
 
 
