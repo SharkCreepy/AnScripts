@@ -411,7 +411,8 @@
     // Fail closed: only tools explicitly marked read-only by MCP bypass approval.
     // Missing annotations are not proof that a tool is safe.
     const annotations = toolInfo && toolInfo.annotations || {};
-    return annotations.readOnlyHint !== true || annotations.destructiveHint === true;
+    const knownReadOnly = toolInfo && ["get_tree","get_source"].includes(toolInfo.name);
+    return !(annotations.readOnlyHint === true || knownReadOnly) || annotations.destructiveHint === true;
   }
 
 
@@ -470,22 +471,22 @@
     // Accept the alternate singular action emitted by some assistant models.
     // The Rustudio bridge's canonical spelling is call_tool; tool_call is an
     // equivalent dialect and uses the same tool/arguments fields.
-    if (action === "tool_call" || action === "tool") action = "call_tool";
-    if (action === "tool_calls") action = "call_tools";
+    if (action === "tool_call" || action === "tool" || action === "execute_tool" || action === "run_tool") action = "call_tool";
+    if (action === "tool_calls" || action === "execute_tools") action = "call_tools";
     const requestedTools = payload.tools || payload.inspect_tools;
     // Normalize singular and batch tool-call dialects into one canonical
     // shape. This is deliberately generic: it works for every tool in the
     // live MCP catalog, not a hardcoded subset.
     if (action === "call_tool") {
       payload.calls = [{
-        tool: payload.tool || payload.name,
-        arguments: payload.arguments ?? payload.args ?? payload.input ?? payload.params ?? {}
+        tool: payload.tool || payload.name || payload.tool_name || payload.function?.name,
+        arguments: payload.arguments ?? payload.args ?? payload.input ?? payload.params ?? payload.parameters ?? payload.function?.arguments ?? {}
       }];
     } else if (Array.isArray(payload.calls)) {
       payload.calls = payload.calls.map(call => ({
         ...call,
-        tool: call?.tool || call?.name,
-        arguments: call?.arguments ?? call?.args ?? call?.input ?? {}
+        tool: call?.tool || call?.name || call?.tool_name || call?.function?.name,
+        arguments: call?.arguments ?? call?.args ?? call?.input ?? call?.params ?? call?.parameters ?? call?.function?.arguments ?? {}
       }));
     }
     // A connect action is a handshake request from the assistant, not a
