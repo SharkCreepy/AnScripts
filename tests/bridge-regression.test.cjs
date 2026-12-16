@@ -190,7 +190,20 @@ test("mobile send discovery targets the live Meta AI Send control", () => {
   assert.match(helper, /stop|cancel|voice|attach|upload/);
 });
 
-test("mobile handoff preserves drafts and reports a manual Send action", () => {
+test("mobile handoff prepares JSON without attempting automatic sending", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /writeComposer\(composer, value\)/);
+  assert.match(handoff, /JSON is ready in Meta AI/);
+  assert.match(handoff, /Tap Meta AI's own Send button/);
+  assert.doesNotMatch(handoff, /findMobileSendButton\(composer\)/);
+  assert.doesNotMatch(handoff, /invokeReactHandler/);
+  assert.doesNotMatch(handoff, /sendButton\.click\(\)/);
+  assert.doesNotMatch(handoff, /KeyboardEvent|requestSubmit/);
+});
+
+test("mobile handoff preserves drafts and returns a queued result", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
@@ -200,7 +213,7 @@ test("mobile handoff preserves drafts and reports a manual Send action", () => {
   assert.doesNotMatch(handoff, /Date\.now\(\) \+ 90000/);
 });
 
-test("native textarea handoff always synchronizes React through the native setter and input event",test("native textarea handoff always synchronizes React through the native setter and input event", () => {
+test("native textarea handoff uses the native setter and input events", () => {
   const start = source.indexOf("function writeComposer(");
   const end = source.indexOf("\n\n  let handoffInFlight", start);
   const writer = source.slice(start, end);
@@ -209,7 +222,6 @@ test("native textarea handoff always synchronizes React through the native sette
   assert.match(writer, /new InputEvent\("beforeinput"/);
   assert.match(writer, /new InputEvent\("input"/);
   assert.match(writer, /new Event\("change"/);
-  assert.doesNotMatch(writer, /if \(inserted && String\(el\.value \|\| ""\)\.trim\(\) === target\.trim\(\)\) return/);
 });
 
 test("result console exposes a one-tap JSON copy action", () => {
@@ -217,20 +229,3 @@ test("result console exposes a one-tap JSON copy action", () => {
   assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
   assert.match(source, /Execution result JSON copied to clipboard/);
 });
-
-test("handoff success requires the protocol marker in chat, not an empty composer", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\n  function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /if \(handoffVisibleOutsideComposer\(value\)\) \{\s*accepted = true;/);
-  assert.doesNotMatch(handoff, /composerCleared \|\| handoffVisibleOutsideComposer/);
-});
-
-test("mobile handoff calls React composer handlers only when exposed", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /invokeReactHandler\(composer, "onChange"\)/);
-  assert.match(handoff, /invokeReactHandler\(sendButton, "onClick"\)/);
-});
-
