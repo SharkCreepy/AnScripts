@@ -196,8 +196,8 @@
     return [
       "RUSTUDIO BRIDGE CONNECTED",
       "Use the connected Rustudio tools for Roblox Studio tasks. Tool calls are plain JSON replies intercepted and executed by this extension; no native Meta AI tool is needed.",
-      "Use only names in toolDirectory. Discover Instance paths with get_tree before reading or editing them. Use exact returned paths and actual tool results.",
-      "If a selected tool's arguments are unclear, request its schema with inspect_tools. Do not invent tool names or arguments.",
+      "Select tools by matching their catalogue descriptions to the task. Use exact catalogue names and schema-defined arguments; inspect a tool schema before calling when uncertain. If validation returns schemaHint or suggestedTools, correct the request rather than repeating it. Never invent required values.",
+      "Discover Instance paths with get_tree before reading or editing them. Use exact returned paths and actual tool results.",
       "One call: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"tool_name\",\"params\":{}}}. Multiple calls use action call_tools and a calls array. Return only JSON for tool requests; finish with action done and a user-facing message.",
       "All listed tools execute immediately. Never claim a call succeeded until its actual result is returned. For unrelated questions, answer normally.",
       JSON.stringify({rustudio:envelope})
@@ -494,7 +494,7 @@
     return [
       "RUSTUDIO TASK",
       "The browser extension is connected to the user's live Rustudio MCP session. It executes JSON tool requests written in your normal reply and sends actual results back here. No native Meta AI tool is required.",
-      "Use only tools listed in toolDirectory. Never invent tool names or arguments. If you need a tool's exact arguments, request its schema with action inspect_tools and {\"tools\":[\"exact_name\"]}. Request only the schema you need.",
+      "Choose tools by matching their catalogue descriptions to the task. Use exact names and schema-defined argument keys, types, enums, and required fields. Inspect unfamiliar tools before calling. If validation returns schemaHint or suggestedTools, correct the call instead of repeating it. Never invent required values; ask the user when missing.",
       "For Roblox Instance paths, call get_tree on the known parent first. Use only exact paths returned by get_tree; then call get_source or the relevant tool. Base every next step on actual tool results.",
       "One call: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_name\",\"params\":{}}}. Multiple calls: action call_tools with calls:[{tool,arguments}]. Return only JSON for tool requests. Finish with action done and message.",
       "All listed tools execute immediately. Never say a tool is unavailable because it is not in Meta AI's native tool picker. Never claim success without a real result. For unrelated questions, answer normally.",
@@ -591,7 +591,12 @@
     const perResultLimit = 18000;
     return (Array.isArray(results) ? results : []).map(item => {
       if (!item || typeof item !== "object") return {ok:false,error:"Malformed tool result."};
-      if (!item.ok) return {tool:item.tool || "unknown",ok:false,error:String(item.error || "Rustudio tool failed.").slice(0,3000)};
+      if (!item.ok) return {
+        tool:item.tool || "unknown",ok:false,error:String(item.error || "Rustudio tool failed.").slice(0,3000),
+        ...(Array.isArray(item.suggestedTools)&&item.suggestedTools.length?{suggestedTools:item.suggestedTools}:{}),
+        ...(item.schemaHint?{schemaHint:String(item.schemaHint).slice(0,6500)}:{}),
+        ...(item.correction?{correction:String(item.correction).slice(0,600)}:{})
+      };
       let serialized;
       try { serialized = JSON.stringify(item.result); }
       catch (_) { serialized = String(item.result); }
@@ -662,6 +667,46 @@
     }
   }
 
+  function suggestToolNames(requestedName, tools) {
+    const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g,"");
+    const target = normalize(requestedName);
+    if (!target) return [];
+    const distance = (left,right) => {
+      const row = Array.from({length:right.length+1},(_,i)=>i);
+      for(let i=1;i<=left.length;i++) {
+        let diagonal=row[0]; row[0]=i;
+        for(let j=1;j<=right.length;j++) {
+          const previous=row[j];
+          row[j]=Math.min(row[j]+1,row[j-1]+1,diagonal+(left[i-1]===right[j-1]?0:1));
+          diagonal=previous;
+        }
+      }
+      return row[right.length];
+    };
+    return (tools||[]).map(tool=>({name:tool.name,score:distance(target,normalize(tool.name))}))
+      .filter(item=>item.score<=Math.max(2,Math.floor(target.length*0.34)))
+      .sort((a,b)=>a.score-b.score).slice(0,3).map(item=>item.name);
+  }
+
+  function buildSchemaHint(toolInfo) {
+    const schema=toolInfo?.inputSchema||{};
+    const properties=schema.properties||{};
+    const required=new Set(schema.required||[]);
+    const fields=Object.entries(properties).slice(0,24).map(([name,property])=>{
+      const item={name,type:property?.type||"any",required:required.has(name)};
+      if(property?.description)item.description=String(property.description).slice(0,140);
+      if(Array.isArray(property?.enum))item.allowedValues=property.enum.slice(0,12);
+      if(property?.default!==undefined)item.default=property.default;
+      if(property?.items?.type)item.items=property.items.type;
+      return item;
+    });
+    const hint={tool:toolInfo?.name,required:[...required],fields};
+    if(schema.additionalProperties===false)hint.additionalProperties=false;
+    let output;
+    try{output=JSON.stringify(hint);}catch(_){output=String(hint);}
+    return output.slice(0,6500);
+  }
+
   async function executeTool(call) {
     const name=call&&typeof call.tool==="string"?call.tool:"unknown";
     recordExecutionEvent("received",name,"pending","Tool request received by extension.");
@@ -673,7 +718,9 @@
     const toolInfo = tools.find(t => t.name === call.tool);
     if (!toolInfo) {
       recordExecutionEvent("catalogue",name,"error","Tool name is not present in the live Rustudio catalogue.");
-      return {ok:false,error:"Tool is not available: " + call.tool};
+      const suggestions=suggestToolNames(call.tool,tools);
+      return {ok:false,error:"Tool is not available: " + call.tool,suggestedTools:suggestions,
+        correction:suggestions.length?"Use one of these exact catalogue names and inspect its schema first.":"Choose an exact name from the live tool directory."};
     }
     if (!inspectedToolSchemas.has(call.tool)) {
       if (toolInfo.inputSchema && typeof toolInfo.inputSchema === "object") inspectedToolSchemas.add(call.tool);
@@ -685,7 +732,9 @@
     const schemaError = validateAgainstSchema(call.arguments, toolInfo.inputSchema || {type:"object"}, "arguments");
     if (schemaError) {
       recordExecutionEvent("validation",name,"error",schemaError);
-      return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError + " Check the tool inputSchema and correct the JSON arguments."};
+      return {ok:false,error:"Invalid arguments for " + call.tool + ": " + schemaError,
+        schemaHint:buildSchemaHint(toolInfo),
+        correction:"Do not repeat the same arguments. Correct the JSON using schemaHint, then retry this exact tool. Do not guess missing required values; ask the user if the request does not provide them."};
     }
     const callKey=call.tool+":"+JSON.stringify(call.arguments);
     if (executedCalls.has(callKey)) {
