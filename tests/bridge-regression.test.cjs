@@ -66,3 +66,16 @@ test("handoffs always use the current composer and refuse to overwrite focused d
   assert.match(handoff, /Your draft was left untouched/);
   assert.match(handoff, /You are typing in the chat\. Your draft was left untouched/);
 });
+
+
+test("mobile composer detection supports active and provider-specific editor types", () => {
+  const start = source.indexOf("function findComposer(");
+  const end = source.indexOf("\n  function readComposer(", start);
+  const finder = source.slice(start, end);
+  assert.match(finder, /findComposer\(preferred = null\)/);
+  assert.match(finder, /add\(document\.activeElement\)/);
+  assert.match(finder, /add\(preferred\)/);
+  assert.match(finder, /\[data-slate-editor="true"\]/);
+  assert.match(finder, /\.ProseMirror/);
+  assert.doesNotMatch(finder, /!el\.getClientRects\(\)\.length/);
+});
