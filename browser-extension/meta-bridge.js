@@ -907,10 +907,18 @@
           results.push({tool:call.tool || "unknown",...(await executeTool(call))});
         }
         toolRounds = 1;
-        await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" +
-          JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results}}) +
-          "\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.");
-        setStatus(results.every(item=>item.ok) ? "Rustudio tool completed" : "Rustudio tool returned an error");
+        // Always surface the real MCP response in the extension UI first.
+        // Chat handoff is supplementary: Meta AI may fail to accept an injected
+        // composer message on mobile, but that must never hide the tool result.
+        showDirectToolResults(results);
+        try {
+          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" +
+            JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results}}) +
+            "\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.");
+        } catch (handoffError) {
+          const output=toolConsole && toolConsole.querySelector("[data-result]");
+          if(output) output.textContent += "\n\nMeta AI handoff failed: "+(handoffError.message||String(handoffError))+"\nThe MCP result above is the actual Rustudio response.";
+        }
       } catch (error) {
         setStatus("Rustudio tool error: "+(error.message||"unknown error"));
         await submitPrompt("The Rustudio bridge could not complete the pasted tool request: "+(error.message||"unknown error")+". Explain this error accurately.");
@@ -936,6 +944,14 @@
 
 
   let toolConsole = null;
+  function showDirectToolResults(results) {
+    mountToolConsole();
+    const output=toolConsole.querySelector("[data-result]");
+    output.textContent=JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",results}},null,2);
+    toolConsole.dataset.open="true";
+    const failed=results.filter(item=>!item.ok);
+    setStatus(failed.length ? "Rustudio returned "+failed.length+" tool error(s)" : "Rustudio tool result received");
+  }
   function refreshToolConsole() {
     if (!toolConsole) return;
     const select=toolConsole.querySelector("[data-tool]");
