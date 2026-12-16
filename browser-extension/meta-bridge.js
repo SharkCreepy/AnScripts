@@ -608,126 +608,31 @@
 
   async function submitPrompt(value, expectedDraft = "", preferredComposer = null, options = {}) {
     value = String(value == null ? "" : value);
-    if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit; shorten the requested tool output or inspect a narrower result.");
-    if (handoffInFlight) throw new Error("A previous AI chat handoff is still being checked. No duplicate was sent.");
+    if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit.");
+    if (handoffInFlight) throw new Error("A JSON handoff is already being prepared.");
     handoffInFlight = true;
     bypass = true;
-    let accepted = false;
     try {
-      // Always target the currently active page composer first. A connected
-      // preferredComposer can be a stale editor left behind after a mobile
-      // chat re-render; writing to it can make the user's real draft disappear.
-      let composer = findComposer(preferredComposer);
-      // Mobile chat pages can replace the editor during send/response updates.
-      for (let attempt = 0; !composer && attempt < 32; attempt++) {
-        await waitForHandoff(250);
-        composer = findComposer();
-      }
-      if (!composer) throw new Error("AI chat composer is temporarily unavailable. The Rustudio JSON result remains in the extension console.");
+      // Mobile-first manual handoff. Do not guess Meta AI's private Send
+      // control, invoke React internals, or synthesize Enter.
+      const composer = findComposer(preferredComposer);
+      if (!composer) throw new Error("Meta AI composer not found. Open the chat composer and retry.");
       const expected = String(expectedDraft || "").trim();
-      // Never overwrite unrelated typing. Queue the JSON handoff until the
-      // user sends/clears that draft; a matching submitted prompt or an empty
-      // composer is safe to replace. Re-query because mobile Meta AI swaps nodes.
-      let draftBeforeHandoff = readComposer(composer).trim();
-      if (draftBeforeHandoff !== expected && draftBeforeHandoff !== "") {
-        recordExecutionEvent("result handoff",platformName,"waiting","JSON results are queued safely until the current draft is sent or cleared. Your text will not be overwritten.");
-        const deadline = Date.now() + 60000;
-        while (Date.now() < deadline && draftBeforeHandoff !== "" && draftBeforeHandoff !== expected) {
-          await waitForHandoff(300);
-          composer = findComposer();
-          if (!composer) continue;
-          draftBeforeHandoff = readComposer(composer).trim();
-        }
-      }
-      if (!composer) composer = findComposer();
-      if (!composer) throw new Error("AI chat composer did not return. The Rustudio JSON result remains in the extension console.");
-      const form = composer.closest("form");
-      const composerTag = String(composer.tagName || "unknown").toLowerCase();
-      const composerRole = composer.getAttribute("role") || "none";
-      const composerType = composer.getAttribute("contenteditable") || composer.getAttribute("data-lexical-editor") || composer.getAttribute("data-slate-editor") || "native";
-      recordExecutionEvent("composer detection",platformName,"detected",
-        "Editor: "+composerTag+"; role: "+composerRole+"; type: "+composerType+"; form: "+(form?"yes":"no")+". Draft contents are not logged.");
-      draftBeforeHandoff = readComposer(composer).trim();
-      if (draftBeforeHandoff !== "" && draftBeforeHandoff !== expected) {
-        throw new Error("Your draft is still in the composer after waiting. The JSON result is preserved in the Rustudio console; send or clear your draft to retry.");
+      const current = readComposer(composer).trim();
+      if (current && current !== expected && current !== value.trim()) {
+        throw new Error("Your draft was left untouched. Send or clear it before preparing the Rustudio JSON.");
       }
       captureAssistantBaseline();
-      recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message without replacing an unrelated draft.");
       writeComposer(composer, value);
-      let reactChange = false;
-      try { reactChange = invokeReactHandler(composer, "onChange"); } catch (error) {
-        recordExecutionEvent("react composer sync",platformName,"error",error.message || String(error));
+      if (readComposer(composer).trim() !== value.trim()) {
+        throw new Error("Meta AI did not retain the JSON in its composer. The full result remains in the Rustudio console.");
       }
-      composer.dispatchEvent(new Event("input", {bubbles:true}));
-      composer.dispatchEvent(new Event("change", {bubbles:true}));
-      if (readComposer(composer).trim() !== String(value).trim()) {
-        throw new Error("Meta AI did not retain the protocol JSON in its mobile composer.");
-      }
-      recordExecutionEvent("composer sync",platformName,reactChange?"success":"detected",
-        reactChange ? "Native textarea value and Meta AI React onChange were synchronized." :
-          "Protocol inserted through native textarea value setter and input/change events.");
-      // Meta AI mobile updates the controlled composer and enables its icon-only
-      // Send button asynchronously. A single 180ms lookup races that render and
-      // leaves the JSON stranded in the textarea. Re-query the live composer and
-      // Send control until React has committed the enabled state.
-      let sendButton = null;
-      const sendReadyDeadline = Date.now() + 8000;
-      while (Date.now() < sendReadyDeadline) {
-        const liveComposer = findComposer(composer) || findComposer();
-        if (liveComposer) {
-          composer = liveComposer;
-          if (readComposer(composer).trim() === String(value).trim()) {
-            sendButton = findMobileSendButton(composer);
-            if (sendButton && !sendButton.disabled && sendButton.getAttribute("aria-disabled") !== "true") break;
-          } else if (!readComposer(composer).trim()) {
-            // Re-sync only if a provider re-render leaves the composer empty.
-            // Never replace a different draft typed by the user.
-            writeComposer(composer, value);
-            try { invokeReactHandler(composer, "onChange"); } catch (_) {}
-            composer.dispatchEvent(new Event("input", {bubbles:true}));
-            composer.dispatchEvent(new Event("change", {bubbles:true}));
-          }
-        }
-        await waitForHandoff(160);
-      }
-      let reactSend = false;
-      if (sendButton && !sendButton.disabled && sendButton.getAttribute("aria-disabled") !== "true") {
-        try { reactSend = invokeReactHandler(sendButton, "onClick"); } catch (error) {
-          recordExecutionEvent("react send",platformName,"error",error.message || String(error));
-        }
-        if (!reactSend) {
-          try { sendButton.click(); } catch (_) {}
-        }
-      }
-      recordExecutionEvent("mobile send",platformName,"running",
-        sendButton ? "Invoked Meta AI's enabled mobile Send control after waiting for the composer render; verifying delivery." :
-          "Meta AI did not expose an enabled Send control within 8 seconds; waiting for the provider's real Send control.");
-      setStatus("Sending Rustudio JSON to Meta AI…");
-      const deadline = Date.now() + 90000;
-      while (Date.now() < deadline) {
-        if (handoffVisibleOutsideComposer(value)) {
-          accepted = true;
-          break;
-        }
-        await waitForHandoff(250);
-      }
-      if (!accepted) {
-        const afterComposer = findComposer();
-        const afterText = afterComposer ? readComposer(afterComposer).trim() : "";
-        const diagnostic = "Mobile handoff is waiting for a real Send-button tap; editor: "+
-          (afterComposer?String(afterComposer.tagName||"unknown").toLowerCase():"not found")+
-          "; protocol still in composer: "+(afterText===String(value).trim())+
-          "; marker visible in chat: "+handoffVisibleOutsideComposer(value)+
-          ". Message contents are intentionally omitted.";
-        recordExecutionEvent("send diagnostics",platformName,"waiting",diagnostic);
-        recordExecutionEvent("result handoff",platformName,"waiting",diagnostic);
-        throw new Error("JSON is ready in the Meta AI composer, but it was not sent. Tap Meta AI's Send button; the result remains in the Rustudio console.");
-      }
-      recordExecutionEvent("result handoff",platformName,"success","AI chat accepted the protocol message.");
-      return {accepted:true};
-    } catch (error) {
-      if (!accepted) recordExecutionEvent("result handoff",platformName,"error",error.message || String(error));
-      throw error;
+      recordExecutionEvent("mobile send",platformName,"waiting",
+        "JSON is ready in Meta AI. Tap Meta AI's own Send button; the bridge will process the next assistant reply.");
+      recordExecutionEvent("result handoff",platformName,"waiting",
+        "JSON prepared in the mobile composer. No automatic click or keyboard event was attempted.");
+      setStatus("JSON ready · tap Meta AI Send");
+      return {accepted:false,queued:true};
     } finally {
       handoffInFlight = false;
       setTimeout(() => { bypass = false; }, 350);
@@ -1741,11 +1646,12 @@
   function mountToolConsole() {
     if(toolConsole) return;
     toolConsole=document.createElement("section"); toolConsole.id="rustudio-tool-console";
-    toolConsole.innerHTML='<header class="rt-head"><div><strong>Rustudio tools</strong><p class="muted" data-tool-state>Loading live tools…</p></div><button class="rt-quiet" data-close aria-label="Close tool console">Close</button></header><label for="rt-tool">Tool</label><select id="rt-tool" data-tool></select><p class="rt-description" data-description></p><p class="rt-risk" data-risk></p><label for="rt-args">Arguments <span class="muted">JSON</span></label><textarea id="rt-args" data-args spellcheck="false" autocapitalize="off">{}</textarea><details><summary>View input schema</summary><pre data-schema></pre></details><div class="rt-actions"><button data-run>Run tool</button><button class="rt-quiet" data-clear>Clear output</button></div><label>Execution result</label><pre data-result>Choose a tool to view its arguments and run it directly against Rustudio.</pre><div class="rt-log-heading"><label>Execution activity <span class="muted">latest 20</span></label><button class="rt-quiet" data-clear-log>Clear log</button></div><div class="rt-log" data-log aria-live="polite"></div>';
+    toolConsole.innerHTML='<header class="rt-head"><div><strong>Rustudio tools</strong><p class="muted" data-tool-state>Loading live tools…</p></div><button class="rt-quiet" data-close aria-label="Close tool console">Close</button></header><label for="rt-tool">Tool</label><select id="rt-tool" data-tool></select><p class="rt-description" data-description></p><p class="rt-risk" data-risk></p><label for="rt-args">Arguments <span class="muted">JSON</span></label><textarea id="rt-args" data-args spellcheck="false" autocapitalize="off">{}</textarea><details><summary>View input schema</summary><pre data-schema></pre></details><div class="rt-actions"><button data-run>Run tool</button><button class="rt-quiet" data-clear>Clear output</button></div><label>Execution result</label><pre data-result>Choose a tool to view its arguments and run it directly against Rustudio.</pre><button class="rt-quiet" data-copy-result>Copy result JSON</button><div class="rt-log-heading"><label>Execution activity <span class="muted">latest 20</span></label><button class="rt-quiet" data-clear-log>Clear log</button></div><div class="rt-log" data-log aria-live="polite"></div>';
     document.body.appendChild(toolConsole);
     toolConsole.querySelector("[data-close]").addEventListener("click",()=>toolConsole.dataset.open="false");
     toolConsole.querySelector("[data-tool]").addEventListener("change",updateToolArguments);
     toolConsole.querySelector("[data-clear]").addEventListener("click",()=>{toolConsole.querySelector("[data-result]").textContent="Output cleared.";});
+    toolConsole.querySelector("[data-copy-result]").addEventListener("click",async()=>{const value=toolConsole.querySelector("[data-result]").textContent||"";try{await navigator.clipboard.writeText(value);recordExecutionEvent("result JSON","Rustudio","success","Execution result JSON copied to clipboard.");}catch(_){const field=document.createElement("textarea");field.value=value;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();let copied=false;try{copied=document.execCommand("copy");}catch(__){}field.remove();recordExecutionEvent("result JSON","Rustudio",copied?"success":"error",copied?"Execution result JSON copied to clipboard.":"Clipboard unavailable; select and copy the JSON from Execution result.");}});
     toolConsole.querySelector("[data-clear-log]").addEventListener("click",()=>{executionLog=[];renderExecutionLog();});
     renderExecutionLog();
     toolConsole.querySelector("[data-run]").addEventListener("click",async()=>{
