@@ -197,7 +197,7 @@ test("Android response scanning is bounded and mutation-driven", () => {
   assert.match(scanner, /protocolNodes.length - 140/);
   assert.match(scanner, /nodes.length - 40/);
   assert.match(scanner, /textContent/);
-  assert.doesNotMatch(scanner, /\\.innerText\\b/);
+  assert.equal(scanner.includes(".innerText"), false);
   const observerStart = source.indexOf("function startResponseObserver()");
   const observerEnd = source.indexOf("\n  function inspectLatestAssistant()", observerStart);
   const observer = source.slice(observerStart, observerEnd);
