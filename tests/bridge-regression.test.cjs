@@ -100,10 +100,11 @@ test("normal Rustudio tasks preserve native send and leave the response observer
 });
 
 
-test("one-time bootstrap may use an empty focused composer but never a non-empty draft", () => {
-  assert.match(source, /options\.allowFocusedEmpty/);
-  assert.match(source, /draftBeforeHandoff\.trim\(\) !== expected/);
+test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", () => {
   assert.match(source, /allowFocusedEmpty:true/);
+  assert.match(source, /draftBeforeHandoff !== "" && draftBeforeHandoff !== expected/);
+  assert.match(source, /JSON results are queued safely until the current draft is sent or cleared/);
+  assert.match(source, /The JSON result is preserved in the Rustudio console/);
 });
 
 
