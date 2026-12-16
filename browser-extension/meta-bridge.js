@@ -606,21 +606,109 @@
     return false;
   }
 
-  let pendingHandoffValue = "";
+  let handoffInFlight = false;
+  const waitForMeta = async (predicate, timeout) => {
+    const started = Date.now();
+    while (Date.now() - started < timeout) {
+      if (predicate()) return true;
+      await new Promise(resolve => setTimeout(resolve, 120));
+    }
+    return false;
+  };
+
+  function findMetaComposerPair() {
+    const nodes = Array.from(document.querySelectorAll('[data-testid="composer-input"]'))
+      .filter(el => el.isConnected && !isRustudioUI(el));
+    const textarea = nodes.find(el => el.tagName === "TEXTAREA") || null;
+    const visibleEditor = nodes.find(el => el.tagName !== "TEXTAREA" &&
+      (el.isContentEditable || el.getAttribute("contenteditable") === "true") &&
+      el.offsetParent !== null) || nodes.find(el => el.tagName !== "TEXTAREA") || null;
+    return {textarea, visibleEditor};
+  }
+
+  function metaComposerText(pair) {
+    if (pair.textarea) return pair.textarea.value || "";
+    const editor = pair.visibleEditor;
+    return editor ? (editor.innerText || editor.textContent || "") : "";
+  }
+
+  function setMetaComposerText(pair, value) {
+    // Meta renders a visible Lexical editor and a hidden controlled textarea.
+    // ZeroScript's provider writes to the textarea mirror; React then updates
+    // the visible editor and enables Meta's own send control.
+    const target = pair.textarea || pair.visibleEditor;
+    if (!target) throw new Error("Meta AI composer-input was not found.");
+    target.focus();
+    if (target.tagName === "TEXTAREA") {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+      if (setter) setter.call(target, value);
+      else target.value = value;
+      target.dispatchEvent(new Event("input", {bubbles:true}));
+    } else {
+      target.textContent = value;
+      target.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
+    }
+  }
+
   async function submitPrompt(value, expectedDraft = "", preferredComposer = null, options = {}) {
     value = String(value == null ? "" : value);
     if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit.");
-    // Mobile copy/paste handoff: do not write into Meta AI's controlled
-    // textarea. A real user paste updates the provider's state reliably.
-    pendingHandoffValue = value;
+    if (AI_PLATFORM.id !== "meta") {
+      throw new Error("Automatic send is currently implemented only for Meta AI mobile.");
+    }
+    if (handoffInFlight) throw new Error("A Meta AI bridge message is already being sent.");
+    handoffInFlight = true;
     mountToolConsole();
-    const handoffView = toolConsole.querySelector("[data-handoff]");
-    if (handoffView) handoffView.textContent = value;
-    toolConsole.dataset.open = "true";
-    recordExecutionEvent("mobile handoff",platformName,"waiting",
-      "JSON is ready below. Tap Copy message, paste it into Meta AI, then tap Meta AI's Send button.");
-    setStatus("JSON ready · copy and paste into Meta AI");
-    return {accepted:false,queued:true};
+    try {
+      const pairReady = await waitForMeta(() => {
+        const pair = findMetaComposerPair();
+        return !!(pair.textarea || pair.visibleEditor);
+      }, 12000);
+      if (!pairReady) throw new Error("Meta AI composer did not appear (data-testid=composer-input).");
+
+      const pair = findMetaComposerPair();
+      const existing = metaComposerText(pair);
+      const allowedDraft = String(expectedDraft || "");
+      if (existing.trim() && existing !== allowedDraft) {
+        throw new Error("Meta AI draft was left untouched: the composer already contains text that does not match the expected draft.");
+      }
+      if (existing.trim() && !allowedDraft.trim()) {
+        throw new Error("Meta AI draft was left untouched because the composer is not empty.");
+      }
+
+      setMetaComposerText(pair, value);
+      const ready = await waitForMeta(() => {
+        const button = document.querySelector('[data-testid="composer-send-button"]');
+        return !!button && button.isConnected && !button.disabled &&
+          button.getAttribute("aria-disabled") !== "true";
+      }, 30000);
+      if (!ready) throw new Error("Meta AI send button did not become enabled within 30 seconds.");
+
+      const send = document.querySelector('[data-testid="composer-send-button"]');
+      if (!send || send.disabled || send.getAttribute("aria-disabled") === "true") {
+        throw new Error("Meta AI send button became unavailable before dispatch.");
+      }
+      send.click();
+
+      const cleared = await waitForMeta(() => {
+        const current = findMetaComposerPair();
+        return !!(current.textarea || current.visibleEditor) && metaComposerText(current).trim() === "";
+      }, 10000);
+      if (!cleared) {
+        throw new Error("Meta AI did not clear its composer after Send; the bridge will not report this handoff as successful.");
+      }
+
+      recordExecutionEvent("automatic handoff",platformName,"success",
+        "Meta AI accepted the bridge message: composer cleared after the native Send button was clicked.");
+      setStatus("Message sent to Meta AI");
+      return {accepted:true,confirmed:true};
+    } catch (error) {
+      recordExecutionEvent("automatic handoff",platformName,"error",error.message || String(error));
+      setStatus("Meta AI handoff failed · draft preserved");
+      throw error;
+    } finally {
+      handoffInFlight = false;
+    }
   }
 
   function isApproval(text) {
@@ -1630,13 +1718,12 @@
   function mountToolConsole() {
     if(toolConsole) return;
     toolConsole=document.createElement("section"); toolConsole.id="rustudio-tool-console";
-    toolConsole.innerHTML='<header class="rt-head"><div><strong>Rustudio tools</strong><p class="muted" data-tool-state>Loading live tools…</p></div><button class="rt-quiet" data-close aria-label="Close tool console">Close</button></header><label for="rt-tool">Tool</label><select id="rt-tool" data-tool></select><p class="rt-description" data-description></p><p class="rt-risk" data-risk></p><label for="rt-args">Arguments <span class="muted">JSON</span></label><textarea id="rt-args" data-args spellcheck="false" autocapitalize="off">{}</textarea><details><summary>View input schema</summary><pre data-schema></pre></details><div class="rt-actions"><button data-run>Run tool</button><button class="rt-quiet" data-clear>Clear output</button></div><label>Execution result</label><pre data-result>Choose a tool to view its arguments and run it directly against Rustudio.</pre><button class="rt-quiet" data-copy-result>Copy result JSON</button><label>Message for Meta AI</label><pre data-handoff>Waiting for a bridge message.</pre><button class="rt-quiet" data-copy-handoff>Copy message for Meta AI</button><div class="rt-log-heading"><label>Execution activity <span class="muted">latest 20</span></label><button class="rt-quiet" data-clear-log>Clear log</button></div><div class="rt-log" data-log aria-live="polite"></div>';
+    toolConsole.innerHTML='<header class="rt-head"><div><strong>Rustudio tools</strong><p class="muted" data-tool-state>Loading live tools…</p></div><button class="rt-quiet" data-close aria-label="Close tool console">Close</button></header><label for="rt-tool">Tool</label><select id="rt-tool" data-tool></select><p class="rt-description" data-description></p><p class="rt-risk" data-risk></p><label for="rt-args">Arguments <span class="muted">JSON</span></label><textarea id="rt-args" data-args spellcheck="false" autocapitalize="off">{}</textarea><details><summary>View input schema</summary><pre data-schema></pre></details><div class="rt-actions"><button data-run>Run tool</button><button class="rt-quiet" data-clear>Clear output</button></div><label>Execution result</label><pre data-result>Choose a tool to view its arguments and run it directly against Rustudio.</pre><button class="rt-quiet" data-copy-result>Copy result JSON</button><label>Message for Meta AI</label><pre data-handoff>Automatic Meta AI handoff is enabled.</pre><div class="rt-log-heading"><label>Execution activity <span class="muted">latest 20</span></label><button class="rt-quiet" data-clear-log>Clear log</button></div><div class="rt-log" data-log aria-live="polite"></div>';
     document.body.appendChild(toolConsole);
     toolConsole.querySelector("[data-close]").addEventListener("click",()=>toolConsole.dataset.open="false");
     toolConsole.querySelector("[data-tool]").addEventListener("change",updateToolArguments);
     toolConsole.querySelector("[data-clear]").addEventListener("click",()=>{toolConsole.querySelector("[data-result]").textContent="Output cleared.";});
     toolConsole.querySelector("[data-copy-result]").addEventListener("click",async()=>{const value=toolConsole.querySelector("[data-result]").textContent||"";try{await navigator.clipboard.writeText(value);recordExecutionEvent("result JSON","Rustudio","success","Execution result JSON copied to clipboard.");}catch(_){const field=document.createElement("textarea");field.value=value;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();let copied=false;try{copied=document.execCommand("copy");}catch(__){}field.remove();recordExecutionEvent("result JSON","Rustudio",copied?"success":"error",copied?"Execution result JSON copied to clipboard.":"Clipboard unavailable; select and copy the JSON from Execution result.");}});
-    toolConsole.querySelector("[data-copy-handoff]").addEventListener("click",async()=>{const value=pendingHandoffValue||toolConsole.querySelector("[data-handoff]").textContent||"";let copied=false;try{await navigator.clipboard.writeText(value);copied=true;}catch(_){const field=document.createElement("textarea");field.value=value;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();try{copied=document.execCommand("copy");}catch(__){}field.remove();}recordExecutionEvent("mobile handoff","Meta AI",copied?"success":"error",copied?"Message copied. Paste it into Meta AI and tap Send.":"Clipboard unavailable. Select the message above and copy it manually.");});
     toolConsole.querySelector("[data-clear-log]").addEventListener("click",()=>{executionLog=[];renderExecutionLog();});
     renderExecutionLog();
     toolConsole.querySelector("[data-run]").addEventListener("click",async()=>{
