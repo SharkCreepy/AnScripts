@@ -5,7 +5,7 @@
   const style = document.createElement("style");
   style.textContent = "#rustudio-chat-status{position:fixed;z-index:2147483646;display:flex;align-items:center;gap:9px;box-sizing:border-box;padding:9px 13px;border:1px solid rgba(148,163,184,.24);border-radius:13px;background:rgba(20,22,27,.97);color:#f3f4f6;box-shadow:0 5px 22px rgba(0,0,0,.24);font:12px/1.2 system-ui,sans-serif;backdrop-filter:blur(14px);cursor:pointer;pointer-events:auto}#rustudio-chat-status i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.13)}#rustudio-chat-status[data-on=true] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}#rustudio-chat-status span{font-weight:600;white-space:nowrap}#rustudio-chat-status small{margin-left:auto;color:#a1a1aa;font-size:11px;white-space:nowrap}#rustudio-chat-panel{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;width:min(360px,calc(100vw - 24px));padding:15px;border:1px solid rgba(148,163,184,.25);border-radius:14px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.4 system-ui,sans-serif}#rustudio-chat-panel[data-open=true]{display:block}#rustudio-chat-panel strong{display:block;margin-bottom:5px;font-size:14px}#rustudio-chat-panel p{margin:0 0 11px;color:#a1a1aa;font-size:12px}#rustudio-chat-panel input{display:block;box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #3f424b;border-radius:8px;background:#101116;color:#fff;font:13px system-ui}#rustudio-chat-panel button{padding:9px 12px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:650}#rustudio-chat-panel button:disabled{opacity:.45}#rustudio-chat-panel .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}#rustudio-chat-panel .secondary{background:#30333b;color:#eee}#rustudio-chat-panel .hint{margin-top:9px;font-size:11px;color:#a1a1aa}";
 
-  style.textContent += "#rustudio-approval{position:fixed;z-index:2147483647;left:12px;right:12px;bottom:72px;margin:auto;max-width:520px;box-sizing:border-box;padding:14px;border:1px solid #b7791f;border-radius:12px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px #000b;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-approval[data-open=true]{display:block}#rustudio-approval strong{display:block;font-size:14px;margin-bottom:6px}#rustudio-approval p{margin:0 0 8px;color:#d4d4d8;font-size:12px}#rustudio-approval pre{max-height:24vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:8px;border-radius:8px;background:#0b0c10;color:#e5e7eb;font:11px/1.4 ui-monospace,monospace}#rustudio-approval .actions{display:flex;gap:8px}#rustudio-approval button{flex:1;padding:10px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:700}#rustudio-approval [data-reject]{background:#383b44;color:#fff}#rustudio-tool-launcher{position:fixed;z-index:2147483646;right:12px;bottom:12px;padding:11px 14px;border:1px solid #555b68;border-radius:10px;background:#17191f;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 5px 22px #0008;pointer-events:auto}#rustudio-tool-console{position:fixed;z-index:2147483647;inset:8px 8px 8px auto;width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #454955;border-radius:14px;background:#15171d;color:#f4f4f5;box-shadow:0 12px 40px #0009;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-tool-console[data-open=true]{display:block}#rustudio-tool-console select,#rustudio-tool-console textarea{box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #414550;border-radius:8px;background:#0d0f14;color:#fff;font:12px/1.4 ui-monospace,monospace}#rustudio-tool-console textarea{min-height:130px;resize:vertical}#rustudio-tool-console button{padding:9px 12px;border:0;border-radius:8px;background:#eee;color:#111;font-weight:650}#rustudio-tool-console pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;padding:9px;background:#0b0c10;border-radius:8px}#rustudio-tool-console .muted{color:#a1a1aa;font-size:11px}";
+  style.textContent += "#rustudio-tool-console{padding:16px;border-color:#343944;background:#111318;color:#f5f5f5;font:13px/1.45 system-ui,sans-serif}#rustudio-tool-console .rt-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}#rustudio-tool-console .rt-head strong{font-size:17px}#rustudio-tool-console .rt-head p{margin:4px 0 0}#rustudio-tool-console label{display:block;margin:13px 0 5px;color:#d4d4d8;font-weight:650}#rustudio-tool-console select,#rustudio-tool-console textarea{margin:0;background:#090a0d;border-color:#343944;border-radius:9px;font:13px/1.5 ui-monospace,monospace}#rustudio-tool-console select{min-height:42px}#rustudio-tool-console textarea{min-height:150px}#rustudio-tool-console .rt-description{margin:8px 0;color:#a1a1aa;font-size:12px;overflow-wrap:anywhere}#rustudio-tool-console .rt-risk{display:inline-block;margin:2px 0 8px;padding:4px 8px;border-radius:6px;background:#252932;color:#d4d4d8;font-size:11px;font-weight:700}#rustudio-tool-console .rt-risk[data-risk=read]{background:#14271d;color:#86efac}#rustudio-tool-console .rt-risk[data-risk=write]{background:#302515;color:#fcd34d}#rustudio-tool-console .rt-actions{display:flex;gap:8px;margin:12px 0}#rustudio-tool-console .rt-actions button{flex:1;min-height:42px}#rustudio-tool-console button{min-height:40px;border-radius:9px}#rustudio-tool-console button:disabled{opacity:.55}#rustudio-tool-console .rt-quiet{background:#282c35;color:#e5e7eb}#rustudio-tool-console pre{max-height:34vh;border:1px solid #252932;overflow:auto;overflow-wrap:anywhere}#rustudio-tool-console details{margin-top:10px;color:#d4d4d8}#rustudio-tool-console summary{padding:8px 0;cursor:pointer}#rustudio-tool-console .muted{color:#9298a4}#rustudio-tool-console{padding-bottom:max(16px,env(safe-area-inset-bottom))}@media(max-width:520px){#rustudio-tool-console{inset:6px;width:calc(100vw - 12px);max-height:calc(100dvh - 12px);border-radius:12px;padding:13px}#rustudio-tool-console textarea{min-height:120px}#rustudio-tool-console pre{max-height:28vh}}#rustudio-approval{position:fixed;z-index:2147483647;left:12px;right:12px;bottom:72px;margin:auto;max-width:520px;box-sizing:border-box;padding:14px;border:1px solid #b7791f;border-radius:12px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px #000b;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-approval[data-open=true]{display:block}#rustudio-approval strong{display:block;font-size:14px;margin-bottom:6px}#rustudio-approval p{margin:0 0 8px;color:#d4d4d8;font-size:12px}#rustudio-approval pre{max-height:24vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:8px;border-radius:8px;background:#0b0c10;color:#e5e7eb;font:11px/1.4 ui-monospace,monospace}#rustudio-approval .actions{display:flex;gap:8px}#rustudio-approval button{flex:1;padding:10px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:700}#rustudio-approval [data-reject]{background:#383b44;color:#fff}#rustudio-tool-launcher{position:fixed;z-index:2147483646;right:12px;bottom:12px;padding:11px 14px;border:1px solid #555b68;border-radius:10px;background:#17191f;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 5px 22px #0008;pointer-events:auto}#rustudio-tool-console{position:fixed;z-index:2147483647;inset:8px 8px 8px auto;width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #454955;border-radius:14px;background:#15171d;color:#f4f4f5;box-shadow:0 12px 40px #0009;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-tool-console[data-open=true]{display:block}#rustudio-tool-console select,#rustudio-tool-console textarea{box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #414550;border-radius:8px;background:#0d0f14;color:#fff;font:12px/1.4 ui-monospace,monospace}#rustudio-tool-console textarea{min-height:130px;resize:vertical}#rustudio-tool-console button{padding:9px 12px;border:0;border-radius:8px;background:#eee;color:#111;font-weight:650}#rustudio-tool-console pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;padding:9px;background:#0b0c10;border-radius:8px}#rustudio-tool-console .muted{color:#a1a1aa;font-size:11px}";
   document.documentElement.appendChild(style);
 
   const launcher = document.createElement("button");
@@ -979,12 +979,18 @@
     const select=toolConsole.querySelector("[data-tool]");
     const current=select.value;
     select.innerHTML="";
-    for (const tool of (window.__rustudioTools||[])) {
-      const option=document.createElement("option"); option.value=tool.name; option.textContent=tool.name; select.appendChild(option);
+    const tools=window.__rustudioTools||[];
+    for(const [label,items] of [["Read-only tools",tools.filter(isReadOnlyTool)],["Tools requiring approval",tools.filter(t=>!isReadOnlyTool(t))]]) {
+      if(!items.length) continue;
+      const group=document.createElement("optgroup"); group.label=label;
+      for(const tool of items) {
+        const option=document.createElement("option"); option.value=tool.name; option.textContent=tool.name; group.appendChild(option);
+      }
+      select.appendChild(group);
     }
-    if ((window.__rustudioTools||[]).some(t=>t.name===current)) select.value=current;
+    if(tools.some(t=>t.name===current)) select.value=current;
     updateToolArguments();
-    toolConsole.querySelector("[data-tool-state]").textContent=connected ? (window.__rustudioTools||[]).length+" live Rustudio tools · direct MCP execution" : "Not connected to Rustudio";
+    toolConsole.querySelector("[data-tool-state]").textContent=connected ? tools.length+" tools available · direct Rustudio connection" : "Not connected to Rustudio";
   }
   function updateToolArguments() {
     if(!toolConsole) return;
@@ -993,35 +999,38 @@
     const args={};
     for(const key of schema.required||[]) {
       const prop=schema.properties?.[key]||{};
-      args[key]=prop.type==="string"?"":prop.type==="boolean"?false:prop.type==="array"?[]:prop.type==="object"?{}:prop.type==="integer"||prop.type==="number"?0:null;
+      args[key]=prop.default!==undefined?prop.default:prop.type==="string"?"":prop.type==="boolean"?false:prop.type==="array"?[]:prop.type==="object"?{}:prop.type==="integer"||prop.type==="number"?0:null;
     }
     toolConsole.querySelector("[data-args]").value=JSON.stringify(args,null,2);
     toolConsole.querySelector("[data-schema]").textContent=JSON.stringify(schema,null,2);
-    toolConsole.querySelector("[data-risk]").textContent=tool?.annotations?.readOnlyHint===true ? "Read-only tool" : "May change your Studio project. Run only if intended.";
+    const readOnly=tool?isReadOnlyTool(tool):false;
+    toolConsole.querySelector("[data-risk]").textContent=tool?(readOnly?"READ ONLY · runs immediately":"WRITE / UNKNOWN · requires approval"):"No tool selected";
+    toolConsole.querySelector("[data-risk]").dataset.risk=readOnly?"read":"write";
+    toolConsole.querySelector("[data-description]").textContent=tool?.description||"Select a tool to inspect its description.";
   }
   function mountToolConsole() {
     if(toolConsole) return;
     toolConsole=document.createElement("section"); toolConsole.id="rustudio-tool-console";
-    toolConsole.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><strong>Rustudio tool console</strong><button data-close>Close</button></div><p class="muted" data-tool-state>Loading live tools…</p><label>Tool</label><select data-tool></select><p class="muted" data-risk></p><label>Arguments (JSON)</label><textarea data-args spellcheck="false">{}</textarea><details><summary>Input schema</summary><pre data-schema></pre></details><button data-run>Run tool in Studio</button><pre data-result>Results appear here. Requests go directly to Rustudio MCP.</pre>';
+    toolConsole.innerHTML='<header class="rt-head"><div><strong>Rustudio tools</strong><p class="muted" data-tool-state>Loading live tools…</p></div><button class="rt-quiet" data-close aria-label="Close tool console">Close</button></header><label for="rt-tool">Tool</label><select id="rt-tool" data-tool></select><p class="rt-description" data-description></p><p class="rt-risk" data-risk></p><label for="rt-args">Arguments <span class="muted">JSON</span></label><textarea id="rt-args" data-args spellcheck="false" autocapitalize="off">{}</textarea><details><summary>View input schema</summary><pre data-schema></pre></details><div class="rt-actions"><button data-run>Run tool</button><button class="rt-quiet" data-clear>Clear output</button></div><label>Execution result</label><pre data-result>Choose a tool to view its arguments and run it directly against Rustudio.</pre>';
     document.body.appendChild(toolConsole);
     toolConsole.querySelector("[data-close]").addEventListener("click",()=>toolConsole.dataset.open="false");
     toolConsole.querySelector("[data-tool]").addEventListener("change",updateToolArguments);
+    toolConsole.querySelector("[data-clear]").addEventListener("click",()=>{toolConsole.querySelector("[data-result]").textContent="Output cleared.";});
     toolConsole.querySelector("[data-run]").addEventListener("click",async()=>{
       const run=toolConsole.querySelector("[data-run]"), output=toolConsole.querySelector("[data-result]");
       const name=toolConsole.querySelector("[data-tool]").value; let args;
-      try { args=JSON.parse(toolConsole.querySelector("[data-args]").value||"{}"); } catch(e){output.textContent="Invalid JSON: "+e.message;return;}
+      try { args=JSON.parse(toolConsole.querySelector("[data-args]").value||"{}"); } catch(e){output.textContent="Invalid JSON arguments: "+e.message;return;}
       if(!name){output.textContent="No Rustudio tool is available.";return;}
-      run.disabled=true; run.textContent="Executing…"; output.textContent="Sending request directly to Rustudio…";
+      if(!args||typeof args!=="object"||Array.isArray(args)){output.textContent="Arguments must be a JSON object.";return;}
+      run.disabled=true; run.textContent="Running…"; output.textContent="Sending request to Rustudio MCP…";
+      const started=Date.now();
       try {
         const result=await executeTool({tool:name,arguments:args});
-        output.textContent=JSON.stringify(result,null,2);
-        if(result.approval_required) {
-          output.textContent += "\n\nQueued in the visible approval panel. Approve or reject it there.";
-          setStatus("Tool awaiting your approval");
-        } else setStatus(result.ok?"Rustudio tool completed":"Rustudio tool failed");
-      }
-      catch(e){output.textContent="Bridge error: "+(e.message||String(e));setStatus("Rustudio execution failed");}
-      finally{run.disabled=false;run.textContent="Run tool in Studio";}
+        output.textContent=JSON.stringify({tool:name,durationMs:Date.now()-started,...result},null,2);
+        if(result.approval_required) setStatus("Tool awaiting approval");
+        else setStatus(result.ok?"Tool completed":"Tool failed · see execution result");
+      } catch(e) { output.textContent=JSON.stringify({tool:name,durationMs:Date.now()-started,ok:false,error:e.message||String(e)},null,2); setStatus("Rustudio execution failed"); }
+      finally {run.disabled=false;run.textContent="Run tool";}
     });
     refreshToolConsole();
   }
