@@ -151,46 +151,14 @@ test("Meta AI tool-call dialect normalizes args and params", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(paramsCall.arguments)),{path:"game.ServerScriptService.Script"});
 });
 
-test("handoff confirmation scans unlabelled mobile chat messages without trusting the composer", () => {
-  const start = source.indexOf("function handoffVisibleOutsideComposer(");
-  const end = source.indexOf("\n\n  async function submitPrompt(", start);
-  const helper = source.slice(start, end);
-  assert.match(helper, /document\.body\.querySelectorAll\("\*"\)/);
-  assert.match(helper, /node\.closest\('textarea,input,\[contenteditable=/);
-  assert.match(helper, /isRustudioUI\(node\)/);
-  assert.match(helper, /candidates\.length - 1400/);
-  assert.doesNotMatch(helper, /\[data-message-author-role="user"\]/);
-});
-
-test("Meta AI mobile React handler lookup walks composer ancestors", () => {
-  const start = source.indexOf("function reactPropsFor(");
-  const end = source.indexOf("function invokeReactHandler(", start);
-  const helper = source.slice(start, end);
-  assert.match(helper, /node = node\.parentElement/);
-  assert.match(helper, /__reactFiber\$/);
-  assert.match(helper, /handlerName/);
-});
-
-test("mobile send discovery targets the live Meta AI Send control", () => {
-  const start = source.indexOf("function findMobileSendButton(");
-  const end = source.indexOf("function writeComposer(", start);
-  const helper = source.slice(start, end);
-  assert.match(helper, /querySelectorAll\('button,\[role="button"\],\[tabindex="0"\]'\)/);
-  assert.match(helper, /send|submit/);
-  assert.match(helper, /stop|cancel|voice|attach|upload/);
-});
-
-test("mobile handoff prepares JSON without attempting automatic sending", () => {
+test("mobile JSON handoff avoids composer DOM and provider send internals", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /writeComposer\(composer, value\)/);
-  assert.match(handoff, /JSON is ready in Meta AI/);
-  assert.match(handoff, /Tap Meta AI's own Send button/);
-  assert.doesNotMatch(handoff, /findMobileSendButton\(composer\)/);
-  assert.doesNotMatch(handoff, /invokeReactHandler/);
-  assert.doesNotMatch(handoff, /sendButton\.click\(\)/);
-  assert.doesNotMatch(handoff, /KeyboardEvent|requestSubmit/);
+  assert.match(handoff, /pendingHandoffValue = value/);
+  assert.match(handoff, /data-handoff/);
+  assert.match(handoff, /copy and paste into Meta AI/);
+  assert.doesNotMatch(handoff, /findComposer|writeComposer|findMobileSendButton|invokeReactHandler|KeyboardEvent/);
 });
 
 test("result and pending handoff messages have separate copy controls", () => {
