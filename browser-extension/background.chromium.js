@@ -26,7 +26,7 @@ function validConversationId(value) {
 }
 
 async function initializeMcp(endpoint,token) {
-  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.5"}}});
+  const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Multi-AI Extension",version:"0.3.5"}}});
   const sessionId=init.sessionId;
   const headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
   const initializedResponse=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
@@ -62,7 +62,7 @@ async function readSessionInfo(endpoint,token,sessionId,tools) {
 }
 
 async function attachConversation(conversationId) {
-  if(!validConversationId(conversationId)) throw new Error("Open an individual Meta AI conversation first.");
+  if(!validConversationId(conversationId)) throw new Error("Open an individual AI chat conversation first.");
   const {rustudioMcpByConversation={}}=await browser.storage.local.get("rustudioMcpByConversation");
   const existing=rustudioMcpByConversation[conversationId];
   if(existing?.endpoint && existing?.tools?.length) return existing;
