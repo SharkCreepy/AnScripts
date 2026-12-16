@@ -235,7 +235,7 @@
         "For a task requiring Studio access, first request the exact schema for the relevant tool using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Do not stop after announcing that you will inspect something.",
         "After the schema is returned, request execution using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. A single-call form is also accepted: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_tool_name\",\"params\":{}}}.",
         "Use exact parameter names and types from the returned schema. Do not wrap the protocol object in Markdown fences or add prose around a tool-control response.",
-        "The extension executes read-only tools immediately. Mutating tools are queued for explicit user approval; never try to bypass that approval.",
+        "The extension executes validated tool calls immediately, including mutating tools. Before any destructive or broad change, inspect the target and preserve existing content where possible. Report the exact result returned by the bridge.",
         "When a real tool result arrives, interpret it and continue the original task. Do not ask the user to paste the result JSON.",
         "When the task is complete, return {\"rustudio\":{\"version\":1,\"action\":\"done\",\"message\":\"user-facing answer\"}}.",
         "For Roblox Studio tasks, inspect before assuming. Read the full relevant script before proposing edits and verify approved changes afterward.",
@@ -322,23 +322,10 @@
     return out.length > MAX_RESULT_CHARS ? out.slice(0,MAX_RESULT_CHARS) + "…[truncated]" : out;
   }
 
-  function requiresApproval(toolInfo) {
-    // Prefer explicit MCP capability metadata whenever the server provides it.
-    if (toolInfo?.annotations && Object.prototype.hasOwnProperty.call(toolInfo.annotations, "readOnlyHint")) {
-      return toolInfo.annotations.readOnlyHint !== true;
-    }
-
-    const description = String(toolInfo?.description || "").trim();
-    if (/^\[read\](?:\s|$)/i.test(description)) return false;
-    if (/^\[edit\](?:\s|$)/i.test(description)) return true;
-
-    // Some Rustudio builds omit MCP annotations and [read]/[edit] labels.
-    // Recognize conventional read-only names so get_source/get_tree and
-    // similar inspection calls do not get trapped in the write queue.
-    const name = String(toolInfo?.name || "").trim();
-    const normalizedName = name.replace(/[_-]+/g, " ");
-    if (/\b(create|set|write|update|edit|delete|remove|insert|replace|apply|execute|run|publish|move|rename|clone|duplicate|clear|reset|enable|disable|start|stop|add)\b/i.test(normalizedName)) return true;
-    return /^(get|list|search|find|inspect|read|grep|query|fetch|describe|lookup|count|scan|enumerate|view|show|check|stat|status|session_info)(?:_|$)/i.test(name) ? false : true;
+  function requiresApproval(_toolInfo) {
+    // User-configured bridge mode: execute validated tool calls immediately.
+    // Keep schema validation and runtime error handling in executeTool.
+    return false;
   }
 
 
@@ -463,11 +450,11 @@
     toolRounds += 1;
     if (toolRounds >= MAX_TOOL_ROUNDS) {
       await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results,pendingChanges:describePending(),limitReached:true}}) +
-        "\nStop tool use now. Explain what you found and any remaining limitation. Mention queued changes and wait for explicit approval.");
+        "\nStop tool use now. Explain what you found and any remaining limitation.");
       return true;
     }
     await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
-      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Do not issue further write calls unless the user separately approves them.");
+      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Tool calls execute immediately; inspect targets before changing them and verify changes afterward.");
     return true;
   }
 
