@@ -126,3 +126,20 @@ test("connection bootstrap carries a detectable marker for send confirmation", (
   assert.match(builder, /\[RUSTUDIO_BRIDGE_CONNECTION_JSON\]/);
   assert.match(source, /const marker = String\(value\)\.match/);
 });
+
+
+test("response observer recognizes text-node replacements", () => {
+  const helper = vm.runInNewContext("(" + extractFunction("hasAssistantContentMutation", "startResponseObserver") + ")");
+  const parent = {nodeType:1, parentElement:null, closest:()=>null};
+  const textNode = {nodeType:3, textContent:'{"rustudio":{"action":"call_tool"}}', parentElement:parent};
+  const textReplacement = {type:"childList",target:parent,addedNodes:[textNode]};
+  assert.equal(helper(textReplacement), true);
+  assert.equal(helper({type:"characterData",target:textNode}), true);
+  assert.equal(helper({type:"childList",target:parent,addedNodes:[{nodeType:3,textContent:"  ",parentElement:parent}]}), false);
+});
+
+test("response observer reports its activation and first scan state", () => {
+  assert.match(source, /recordExecutionEvent\("response observer",platformName,"armed"/);
+  assert.match(source, /No assistant response container matched yet/);
+  assert.match(source, /Found "\+nodes\.length\+" candidate response container/);
+});
