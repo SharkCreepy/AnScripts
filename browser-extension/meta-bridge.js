@@ -554,7 +554,7 @@
       return true;
     }
     await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
-      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Tool calls execute immediately; inspect targets before changing them and verify changes afterward.");
+      "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Read-only calls run directly; all other calls are queued until the user explicitly approves them. Never imply a queued write has already run. After approval, verify changes by reading the affected objects back.");
     return true;
   }
 
