@@ -186,7 +186,7 @@ test("mobile send discovery targets the live Meta AI Send control", () => {
   const start = source.indexOf("function findMobileSendButton(");
   const end = source.indexOf("function writeComposer(", start);
   const helper = source.slice(start, end);
-  assert.match(helper, /querySelectorAll\('button,\[role="button"\]'\)/);
+  assert.match(helper, /querySelectorAll\('button,\[role="button"\],\[tabindex="0"\]'\)/);
   assert.match(helper, /send|submit/);
   assert.match(helper, /stop|cancel|voice|attach|upload/);
 });
