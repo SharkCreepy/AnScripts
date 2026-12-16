@@ -267,8 +267,8 @@
       await refreshStatus();
       await ensureProtocolBootstrap();
       if(conversationId && bootstrappedConversations.has(conversationId)) setStatus("Rustudio connected · protocol sent");
-      else if(conversationId) setStatus("Rustudio connected · waiting for chat composer");
-      else setStatus("Rustudio ready · open a chat to inject protocol");
+      else if(conversationId) setStatus("Rustudio connected · ready when you ask");
+      else setStatus("Rustudio ready · open a chat to use tools");
     } catch(error) {
       panel.querySelector('[data-error]').textContent=error.message||"Connection failed.";
     } finally { button.disabled=false; button.textContent="Connect Rustudio"; }
@@ -498,7 +498,7 @@
       renderApprovalUI();
       setStatus(outcome.results?.every(item=>item.ok)?"Approved Studio changes applied":"Some approved changes failed");
       const feedback="[RUSTUDIO_BRIDGE_APPROVAL_JSON]\n"+JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"approval_result",result:outcome}})+"\nReport these actual results to the user. Verify successful changes by reading affected objects back. Do not perform additional writes without another approval.";
-      await submitPrompt(feedback, userText);
+      await submitPrompt(feedback);
     } catch(error) {
       setStatus("Approval error: "+(error.message||"unknown error"));
     } finally {
@@ -1327,7 +1327,7 @@
         }
       } catch (error) {
         setStatus("Rustudio tool error: "+(error.message||"unknown error"));
-        await submitPrompt("The Rustudio bridge could not complete the pasted tool request: "+(error.message||"unknown error")+". Explain this error accurately.");
+        await submitPrompt("The Rustudio bridge could not complete the pasted tool request: "+(error.message||"unknown error")+". Explain this error accurately.", userText);
       } finally { busy = false; }
       return;
     }
