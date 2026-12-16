@@ -705,7 +705,7 @@
       // though this content script has loaded the Rustudio catalog. Retry once
       // with a shorter, explicit hand-off; never loop or claim the tools ran.
       const refusal = looksLikeToolRefusal(raw) ||
-        /\\b(no|don't|do not|cannot|can't)\\b.{0,100}\\b(tools?|get_tree|grep_scripts|searchscript|script_search)\\b.{0,100}\\b(available|connected|access|call|use)\\b/i.test(raw);
+        /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,100}\b(available|connected|access|call|use)\b/i.test(raw);
       const needsTools = taskNeedsRustudio(activeTask);
       if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) return;
       if (protocolRetryUsed) { setStatus(needsTools ? "Meta AI did not use Rustudio tools" : "Rustudio ready"); return; }
@@ -725,8 +725,8 @@
           setStatus("Rustudio reading "+readPlan.path+"…");
           const outcome=await executeTool(readPlan);
           const envelope={rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:readPlan.tool,...outcome}]}};
-          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n"+JSON.stringify(envelope)+
-            "\\nThese are actual results from the connected Roblox Studio. Interpret them and continue the user's original task. Do not claim you lack Studio access or ask the user to paste results.");
+          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n"+JSON.stringify(envelope)+
+            "\nThese are actual results from the connected Roblox Studio. Interpret them and continue the user's original task. Do not claim you lack Studio access or ask the user to paste results.");
           setStatus(outcome.ok ? "Rustudio inspection completed" : "Rustudio inspection failed");
         } catch(e) {
           node.style.display="";
