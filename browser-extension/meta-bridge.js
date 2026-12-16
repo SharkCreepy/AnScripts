@@ -637,9 +637,11 @@
         await waitForHandoff(150);
       }
       let sendMethod = "none";
+      const buttonLabel = button
+        ? [button.getAttribute("aria-label"),button.getAttribute("title"),button.getAttribute("data-testid"),button.innerText,button.textContent].filter(Boolean).join(" ").trim().slice(0,100) || "icon-only"
+        : "";
       if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
         sendMethod = "button.click";
-        const buttonLabel = [button.getAttribute("aria-label"),button.getAttribute("title"),button.getAttribute("data-testid"),button.innerText,button.textContent].filter(Boolean).join(" ").trim().slice(0,100) || "icon-only";
         recordExecutionEvent("send control",platformName,"detected",
           "Using "+sendMethod+" on "+String(button.tagName||"unknown").toLowerCase()+" ("+buttonLabel+").");
         button.click();
@@ -656,9 +658,26 @@
         composer.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
       }
 
-      // Never resend automatically: a timeout can mean the UI accepted the
-      // message but has not yet cleared its editor. Confirm using independent
-      // signs of acceptance, then leave uncertain deliveries visible to user.
+      // If the detected send button did not trigger a submission at all, try
+      // the form's native submit pathway once. Only do this while the exact
+      // protocol text remains in the same editor and no sent marker is visible.
+      // This avoids retrying after the page has visibly accepted the message.
+      if (sendMethod === "button.click") {
+        await waitForHandoff(1200);
+        const afterClickComposer = findComposer();
+        const afterClickText = afterClickComposer ? readComposer(afterClickComposer).trim() : "";
+        const markerAfterClick = handoffVisibleOutsideComposer(value);
+        const stillSameDraft = afterClickText === String(value).trim();
+        if (stillSameDraft && !markerAfterClick && form && typeof form.requestSubmit === "function") {
+          sendMethod = "button.click -> form.requestSubmit";
+          recordExecutionEvent("send fallback",platformName,"retrying",
+            "The send button click left the protocol text unchanged. Trying the same editor form's native requestSubmit() once.");
+          form.requestSubmit(button);
+        }
+      }
+
+      // Never resend automatically after the form fallback: a timeout can mean
+      // the page accepted the message but has not yet cleared its editor.
       const deadline = Date.now() + 5500;
       while (Date.now() < deadline) {
         const currentComposer = findComposer();
