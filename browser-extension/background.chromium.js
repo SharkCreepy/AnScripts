@@ -36,8 +36,26 @@ async function initializeMcp(endpoint,token) {
 }
 
 async function getGlobalSettings() {
-  const data=await browser.storage.local.get(["rustudioMcpSettings","rustudioMcpCatalog"]);
-  return {settings:data.rustudioMcpSettings||null,catalog:data.rustudioMcpCatalog||[]};
+  const data=await browser.storage.local.get(["rustudioMcpSettings","rustudioMcpCatalog","rustudioSessionInfo"]);
+  return {settings:data.rustudioMcpSettings||null,catalog:data.rustudioMcpCatalog||[],sessionInfo:data.rustudioSessionInfo||null};
+}
+
+async function readSessionInfo(endpoint,token,sessionId,tools) {
+  // Rustudio exposes the live place/game context as an MCP tool. Fetch it
+  // during connection so Meta AI receives the actual Studio session identity.
+  const infoTool=(tools||[]).find(tool=>/^(get_)?session_info$/i.test(tool.name) || /session.?info/i.test(tool.name));
+  if (!infoTool) return {available:false,error:"Rustudio did not expose a session-info tool.",tool:null};
+  const response=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"tools/call",params:{name:infoTool.name,arguments:{}}},sessionId);
+  const result=response.result||{};
+  let parsed=result.structuredContent||null;
+  if (!parsed && Array.isArray(result.content)) {
+    const textContent=result.content.filter(item=>item.type==="text"&&item.text).map(item=>item.text).join("\n");
+    if (textContent) {
+      try { parsed=JSON.parse(textContent); }
+      catch (_) { parsed={raw:textContent}; }
+    }
+  }
+  return {available:true,tool:infoTool.name,data:parsed||result,sessionId:response.sessionId||sessionId};
 }
 
 async function attachConversation(conversationId) {
@@ -48,11 +66,13 @@ async function attachConversation(conversationId) {
   const {settings}=await getGlobalSettings();
   if(!settings?.endpoint) throw new Error("Connect Rustudio once using the connection bar.");
   const initialized=await initializeMcp(settings.endpoint,settings.token||"");
-  const saved={endpoint:settings.endpoint,token:settings.token||"",sessionId:initialized.sessionId,
+  const sessionInfo=await readSessionInfo(settings.endpoint,settings.token||"",initialized.sessionId,initialized.tools);
+  const saved={endpoint:settings.endpoint,token:settings.token||"",sessionId:sessionInfo.sessionId||initialized.sessionId,
+    sessionInfo,
     tools:initialized.tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}},annotations:t.annotations||{}})),
     connectedAt:Date.now()};
   rustudioMcpByConversation[conversationId]=saved;
-  await browser.storage.local.set({rustudioMcpByConversation,rustudioMcpCatalog:saved.tools});
+  await browser.storage.local.set({rustudioMcpByConversation,rustudioMcpCatalog:saved.tools,rustudioSessionInfo:sessionInfo});
   return saved;
 }
 
@@ -91,11 +111,13 @@ async function connectRustudio(endpoint,token) {
   endpoint=String(endpoint||"").trim(); token=String(token||"").trim();
   if(!/^https?:\/\//i.test(endpoint)) throw new Error("Enter the full Rustudio MCP URL, including https:// or http://.");
   const test=await initializeMcp(endpoint,token);
+  const sessionInfo=await readSessionInfo(endpoint,token,test.sessionId,test.tools);
   await browser.storage.local.set({
     rustudioMcpSettings:{endpoint,token},
+    rustudioSessionInfo:sessionInfo,
     rustudioMcpCatalog:test.tools.map(t=>({name:t.name,description:t.description||"",inputSchema:t.inputSchema||{type:"object",properties:{}},annotations:t.annotations||{}}))
   });
-  return {connected:true,toolCount:test.tools.length,tools:test.tools.map(t=>t.name)};
+  return {connected:true,toolCount:test.tools.length,tools:test.tools.map(t=>t.name),sessionInfo};
 }
 
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -113,14 +135,14 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (validConversationId(message.conversationId)) {
         try {
           const saved = await attachConversation(message.conversationId);
-          return {connected:true,toolCount:saved.tools.length,tools:saved.tools};
+          return {connected:true,toolCount:saved.tools.length,tools:saved.tools,sessionInfo:saved.sessionInfo||null};
         } catch (error) {
           const {settings,catalog} = await getGlobalSettings();
-          return {connected:false,configured:!!settings?.endpoint,toolCount:catalog.length,tools:catalog,error:error.message};
+          return {connected:false,configured:!!settings?.endpoint,toolCount:catalog.length,tools:catalog,sessionInfo:null,error:error.message};
         }
       }
       const {settings,catalog} = await getGlobalSettings();
-      return {connected:!!settings?.endpoint,configured:!!settings?.endpoint,toolCount:catalog.length,tools:catalog};
+      return {connected:!!settings?.endpoint,configured:!!settings?.endpoint,toolCount:catalog.length,tools:catalog,sessionInfo};
     })();
   } else if (message.type === "RUSTUDIO_MCP_DISCONNECT") {
     task = (async () => {
