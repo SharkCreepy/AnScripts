@@ -268,6 +268,7 @@
     }
   }
   const bootstrappedConversations = new Set();
+  const bootstrapAttemptedConversations = new Set();
 
   const MAX_PROTOCOL_CHARS = 6800;
 
@@ -336,8 +337,9 @@
   // Send bridge instructions once when Rustudio connects to a chat.
   // Ordinary user messages are never rewritten with protocol text.
   async function ensureProtocolBootstrap() {
-    if (!connected || !conversationId || bootstrappedConversations.has(conversationId)) return false;
+    if (!connected || !conversationId || bootstrappedConversations.has(conversationId) || bootstrapAttemptedConversations.has(conversationId)) return false;
     if (busy || handoffInFlight) return false;
+    bootstrapAttemptedConversations.add(conversationId);
     try {
       setStatus("Sending Rustudio setup to " + platformName + "…");
       await submitPrompt(buildConnectionBootstrap(), "", null, {allowFocusedEmpty:true});
@@ -691,16 +693,13 @@
       }
       send.click();
 
-      const cleared = await waitForMeta(() => {
-        const current = findMetaComposerPair();
-        return !!(current.textarea || current.visibleEditor) && metaComposerText(current).trim() === "";
-      }, 10000);
-      if (!cleared) {
-        throw new Error("Meta AI did not clear its composer after Send; the bridge will not report this handoff as successful.");
+      const appeared = await waitForMeta(() => handoffVisibleOutsideComposer(value), 15000);
+      if (!appeared) {
+        throw new Error("Meta AI Send was clicked, but the submitted bridge message was not found in the chat. The bridge will not report this handoff as successful.");
       }
 
       recordExecutionEvent("automatic handoff",platformName,"success",
-        "Meta AI accepted the bridge message: composer cleared after the native Send button was clicked.");
+        "Meta AI submitted the bridge message: its unique marker appeared in the chat.");
       setStatus("Message sent to Meta AI");
       return {accepted:true,confirmed:true};
     } catch (error) {
@@ -1846,6 +1845,7 @@
       conversationId=next; resetConversationState();
       if(panel) panel.dataset.open="false";
       bootstrappedConversations.delete(next);
+      bootstrapAttemptedConversations.delete(next);
       refreshStatus().then(()=>ensureProtocolBootstrap());
     }
   },800);
