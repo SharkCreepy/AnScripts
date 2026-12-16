@@ -449,11 +449,16 @@
   }
 
   function requiresApproval(toolInfo) {
-    // Fail closed: only tools explicitly marked read-only by MCP bypass approval.
-    // Missing annotations are not proof that a tool is safe.
+    // Match the read-only classification exposed to Meta AI in protocolPrompt.
+    // Some Rustudio tools identify read operations with a [read] description
+    // instead of MCP annotations; those must not be queued as mutations.
     const annotations = toolInfo && toolInfo.annotations || {};
-    const knownReadOnly = toolInfo && ["get_tree","get_source"].includes(toolInfo.name);
-    return !(annotations.readOnlyHint === true || knownReadOnly) || annotations.destructiveHint === true;
+    const description = String(toolInfo && toolInfo.description || "");
+    const knownReadOnly = toolInfo && ["get_tree","get_source","session_info","get_session_info"].includes(toolInfo.name);
+    const readOnly = annotations.readOnlyHint === true ||
+      /^\\[read\\](?:\\s|$)/i.test(description) ||
+      knownReadOnly;
+    return !readOnly || annotations.destructiveHint === true;
   }
 
 
