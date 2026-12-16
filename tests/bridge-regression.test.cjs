@@ -47,8 +47,12 @@ test("duplicate tool calls share an in-flight MCP operation", () => {
   assert.match(source, /inFlightCalls\.set\(callKey,operation\)/);
 });
 
-test("connection does not inject a protocol and handoffs stay bounded", () => {
-  assert.match(source, /async function ensureProtocolBootstrap\(\)\s*\{\s*return;/);
+test("connection bootstraps once per chat and ordinary messages are not rewritten", () => {
+  assert.match(source, /async function ensureProtocolBootstrap\(\)/);
+  assert.match(source, /bootstrappedConversations\.has\(conversationId\)/);
+  assert.match(source, /await submitPrompt\(buildConnectionBootstrap\(\)\)/);
+  assert.match(source, /The connection bootstrap already taught this chat how to call Rustudio/);
+  assert.doesNotMatch(source, /const enriched = "\\[RUSTUDIO_TASK_JSON\\]/);
   assert.match(source, /const MAX_PROTOCOL_CHARS = 6800/);
   assert.match(source, /value\.length > MAX_PROTOCOL_CHARS/);
   assert.match(source, /Array\.isArray\(envelope\.toolDirectory\)/);
@@ -78,4 +82,15 @@ test("mobile composer detection supports active and provider-specific editor typ
   assert.match(finder, /\[data-slate-editor="true"\]/);
   assert.match(finder, /\.ProseMirror/);
   assert.doesNotMatch(finder, /!el\.getClientRects\(\)\.length/);
+});
+
+
+test("normal Rustudio tasks use the site's native send path", () => {
+  const start = source.indexOf("async function submitUserMessage(");
+  const end = source.indexOf("\n\n  let toolConsole", start);
+  const handler = source.slice(start, end);
+  assert.match(handler, /startResponseObserver\(\)/);
+  assert.match(handler, /bypass = true/);
+  assert.match(handler, /setTimeout\(\(\) => \{ bypass = false; \}, 0\)/);
+  assert.doesNotMatch(handler, /await submitPrompt\(enriched/);
 });
