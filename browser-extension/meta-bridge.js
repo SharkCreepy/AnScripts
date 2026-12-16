@@ -673,6 +673,17 @@
           recordExecutionEvent("send fallback",platformName,"retrying",
             "The send button click left the protocol text unchanged. Trying the same editor form's native requestSubmit() once.");
           form.requestSubmit(button);
+        } else if (stillSameDraft && !markerAfterClick && !form) {
+          // Meta AI mobile's composer is a standalone native textarea, not a
+          // form. If its button click is ignored, use the editor's Enter
+          // submission path rather than stopping after an impossible form fallback.
+          sendMethod = "button.click -> keyboard.enter";
+          recordExecutionEvent("send fallback",platformName,"retrying",
+            "The send button click left the protocol text unchanged and this editor has no form. Trying Enter on the same textarea once.");
+          const enterInit = {key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true};
+          composer.dispatchEvent(new KeyboardEvent("keydown",enterInit));
+          composer.dispatchEvent(new KeyboardEvent("keypress",enterInit));
+          composer.dispatchEvent(new KeyboardEvent("keyup",enterInit));
         }
       }
 
