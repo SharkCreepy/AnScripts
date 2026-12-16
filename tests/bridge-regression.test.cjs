@@ -60,14 +60,17 @@ test("connection bootstraps once per chat and ordinary messages are not rewritte
 });
 
 
-test("mobile handoff uses a prepared message and never edits Meta AI's composer", () => {
+test("Meta AI handoff uses ZeroScript composer mirror and native send selectors", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /pendingHandoffValue = value/);
-  assert.match(handoff, /data-handoff/);
-  assert.match(handoff, /copy and paste into Meta AI/);
-  assert.doesNotMatch(handoff, /findComposer|writeComposer|invokeReactHandler|KeyboardEvent/);
+  assert.match(handoff, /findMetaComposerPair/);
+  assert.match(handoff, /data-testid="composer-input"/);
+  assert.match(handoff, /data-testid="composer-send-button"/);
+  assert.match(handoff, /HTMLTextAreaElement\.prototype/);
+  assert.match(handoff, /send\.click\(\)/);
+  assert.match(handoff, /handoffInFlight/);
+  assert.doesNotMatch(handoff, /clipboard|copy and paste/);
 });
 
 test("mobile composer detection supports active and provider-specific editor types", () => {
@@ -97,18 +100,20 @@ test("normal Rustudio tasks preserve native send and leave the response observer
 });
 
 
-test("one-time bootstrap and result handoffs are queued for explicit copy/paste", () => {
+test("one-time bootstrap and result handoffs are sent automatically", () => {
   assert.match(source, /buildConnectionBootstrap\(\)/);
-  assert.match(source, /pendingHandoffValue = value/);
-  assert.match(source, /Copy message for Meta AI/);
+  assert.match(source, /async function submitPrompt/);
+  assert.match(source, /automatic handoff/);
+  assert.doesNotMatch(source, /Copy message for Meta AI/);
 });
 
-test("mobile handoff does not click Meta AI controls or inject composer text", () => {
+test("automatic Meta AI handoff refuses to overwrite an unrelated draft", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.doesNotMatch(handoff, /findComposer|writeComposer|findMobileSendButton|invokeReactHandler|sendButton\.click|KeyboardEvent/);
-  assert.match(handoff, /return \{accepted:false,queued:true\}/);
+  assert.match(handoff, /composer already contains text that does not match the expected draft/);
+  assert.match(handoff, /Meta AI draft was left untouched/);
+  assert.match(handoff, /composer did not clear/);
 });
 
 test("connection bootstrap carries a detectable marker for send confirmation", () => {
@@ -151,19 +156,16 @@ test("Meta AI tool-call dialect normalizes args and params", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(paramsCall.arguments)),{path:"game.ServerScriptService.Script"});
 });
 
-test("mobile JSON handoff avoids composer DOM and provider send internals", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /pendingHandoffValue = value/);
-  assert.match(handoff, /data-handoff/);
-  assert.match(handoff, /copy and paste into Meta AI/);
-  assert.doesNotMatch(handoff, /findComposer|writeComposer|findMobileSendButton|invokeReactHandler|KeyboardEvent/);
+test("Meta AI automatic handoff uses the provider-specific DOM contract", () => {
+  assert.match(source, /function findMetaComposerPair\(\)/);
+  assert.match(source, /\[data-testid="composer-input"\]/);
+  assert.match(source, /\[data-testid="composer-send-button"\]/);
+  assert.match(source, /\[data-testid="composer-stop-button"\]/);
+  assert.doesNotMatch(source, /data-copy-handoff/);
 });
 
-test("result and pending handoff messages have separate copy controls", () => {
+test("execution result JSON remains copyable without a copy-paste handoff", () => {
   assert.match(source, /data-copy-result/);
-  assert.match(source, /data-copy-handoff/);
   assert.match(source, /navigator\.clipboard\.writeText\(value\)/);
-  assert.match(source, /Message copied\. Paste it into Meta AI and tap Send\./);
+  assert.doesNotMatch(source, /data-copy-handoff/);
 });
