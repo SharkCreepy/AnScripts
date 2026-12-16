@@ -50,7 +50,7 @@ async function attachConversation(conversationId, preinitialized = null) {
   if(!validConversationId(conversationId)) throw new Error("Open an individual Meta AI conversation first.");
   const {rustudioMcpByConversation={}}=await browser.storage.local.get("rustudioMcpByConversation");
   const existing=rustudioMcpByConversation[conversationId];
-  if(existing?.endpoint && existing?.tools?.length) return existing;
+  if(!preinitialized && existing?.endpoint && existing?.tools?.length) return existing;
   const {settings}=await getGlobalSettings();
   if(!settings?.endpoint) throw new Error("Connect Rustudio once using the connection bar.");
   const initialized=preinitialized || await initializeMcp(settings.endpoint,settings.token||"");
