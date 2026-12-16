@@ -232,3 +232,11 @@ test("native textarea handoff always synchronizes React through the native sette
   assert.match(writer, /new Event\("change"/);
   assert.doesNotMatch(writer, /if \(inserted && String\(el\.value \|\| ""\)\.trim\(\) === target\.trim\(\)\) return/);
 });
+
+test("handoff success requires the protocol marker in chat, not an empty composer", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\n  function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /if \(handoffVisibleOutsideComposer\(value\)\) \{\s*accepted = true;/);
+  assert.doesNotMatch(handoff, /composerCleared \|\| handoffVisibleOutsideComposer/);
+});
