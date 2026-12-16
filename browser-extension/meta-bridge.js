@@ -359,7 +359,16 @@
       const result=await sendRuntime({type:"RUSTUDIO_MCP_CONNECT",conversationId,endpoint,token});
       if(!result?.ok) throw new Error(result?.error||"Connection failed.");
       panel.dataset.open="false";
+      // The connect RPC already succeeded. Do not let a delayed status poll
+      // race this one-time bootstrap and accidentally skip the initial handoff.
+      connected = true;
+      status.dataset.on = "true";
+      if (result.sessionInfo) {
+        sessionInfo = result.sessionInfo;
+        window.__rustudioSessionInfo = sessionInfo;
+      }
       await refreshStatus();
+      connected = true;
       await ensureProtocolBootstrap();
       if(conversationId && bootstrappedConversations.has(conversationId)) setStatus("Rustudio connected · protocol sent");
       else if(conversationId) setStatus("Rustudio connected · ready when you ask");
@@ -486,11 +495,28 @@
   }
 
   function sendButton(form) {
-    const find = root => Array.from(root.querySelectorAll('button,[role="button"]'))
-      .filter(el => el.getClientRects().length)
-      .find(el => /send|submit/i.test([el.getAttribute("aria-label"),el.getAttribute("title"),el.innerText].filter(Boolean).join(" ")) &&
-        !/stop|cancel/i.test(el.innerText || ""));
-    return (form && find(form)) || find(document);
+    const find = root => {
+      if (!root) return null;
+      const candidates = Array.from(root.querySelectorAll(
+        'button,[role="button"],[data-testid*="send"],[data-testid*="submit"]'
+      ));
+      const scored = candidates.map((el,index) => {
+        const label = [el.getAttribute("aria-label"),el.getAttribute("title"),
+          el.getAttribute("data-testid"),el.innerText,el.textContent].filter(Boolean).join(" ").toLowerCase();
+        if (!/send|submit|message/.test(label) || /stop|cancel|voice|attach|upload/.test(label) ||
+            el.matches(':disabled,[aria-disabled="true"]') || isRustudioUI(el)) return null;
+        const rect = el.getBoundingClientRect();
+        let score = 0;
+        if (/send/.test(label)) score += 100;
+        if (/submit/.test(label)) score += 60;
+        if (/data-testid/.test(label)) score += 20;
+        if (rect.width > 0 && rect.height > 0) score += 10;
+        if (el.closest("form") === form && form) score += 30;
+        return {el,score,index};
+      }).filter(Boolean).sort((a,b)=>b.score-a.score || b.index-a.index);
+      return scored[0]?.el || null;
+    };
+    return find(form) || find(document);
   }
 
   let handoffInFlight = false;
@@ -562,6 +588,10 @@
       }
       if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
         button.click();
+      } else if (form && typeof form.requestSubmit === "function") {
+        // Some providers expose no labelled send button. Submit the exact form
+        // containing the composer rather than firing an untrusted Enter event.
+        form.requestSubmit();
       } else {
         composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
         composer.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
