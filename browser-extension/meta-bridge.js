@@ -672,97 +672,31 @@
       if (readComposer(composer).trim() !== String(value).trim()) {
         throw new Error("AI chat composer did not retain the protocol message; nothing was sent.");
       }
-      recordExecutionEvent("result handoff",platformName,"waiting","Protocol text is in the composer; checking the send control.");
-      let button = null;
-      for (let attempt = 0; attempt < 8; attempt++) {
-        button = sendButton(form,composer);
-        if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") break;
-        await waitForHandoff(150);
-      }
-      let sendMethod = "none";
-      const buttonLabel = button
-        ? [button.getAttribute("aria-label"),button.getAttribute("title"),button.getAttribute("data-testid"),button.innerText,button.textContent].filter(Boolean).join(" ").trim().slice(0,100) || "icon-only"
-        : "";
-      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
-        sendMethod = "button.click";
-        recordExecutionEvent("send control",platformName,"detected",
-          "Using "+sendMethod+" on "+String(button.tagName||"unknown").toLowerCase()+" ("+buttonLabel+").");
-        button.click();
-      } else if (form && typeof form.requestSubmit === "function") {
-        sendMethod = "form.requestSubmit";
-        recordExecutionEvent("send control",platformName,"fallback",
-          "No eligible send button found; using requestSubmit() on the editor's form.");
-        form.requestSubmit();
-      } else {
-        sendMethod = "keyboard.enter";
-        recordExecutionEvent("send control",platformName,"fallback",
-          "No eligible send button or form submit found; dispatching Enter key events.");
-        composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
-        composer.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
-      }
-
-      // If the detected send button did not trigger a submission at all, try
-      // the form's native submit pathway once. Only do this while the exact
-      // protocol text remains in the same editor and no sent marker is visible.
-      // This avoids retrying after the page has visibly accepted the message.
-      if (sendMethod === "button.click") {
-        await waitForHandoff(1200);
-        const afterClickComposer = findComposer();
-        const afterClickText = afterClickComposer ? readComposer(afterClickComposer).trim() : "";
-        const markerAfterClick = handoffVisibleOutsideComposer(value);
-        const stillSameDraft = afterClickText === String(value).trim();
-        if (stillSameDraft && !markerAfterClick && form && typeof form.requestSubmit === "function") {
-          sendMethod = "button.click -> form.requestSubmit";
-          recordExecutionEvent("send fallback",platformName,"retrying",
-            "The send button click left the protocol text unchanged. Trying the same editor form's native requestSubmit() once.");
-          form.requestSubmit(button);
-        } else if (stillSameDraft && !markerAfterClick && !form) {
-          // The Meta AI mobile send button is a React control. A DOM click can
-          // be ignored by its controlled event path, so call its actual React
-          // onClick prop once before trying the keyboard fallback.
-          let reactClickInvoked = false;
-          try { reactClickInvoked = invokeReactHandler(button, "onClick"); } catch (error) {
-            recordExecutionEvent("react send control",platformName,"error","React onClick handler failed: "+String(error && error.message || error).slice(0,180));
-          }
-          recordExecutionEvent("react send control",platformName,reactClickInvoked?"retrying":"unavailable",
-            reactClickInvoked ? "Invoked the detected send button's React onClick handler." : "No React onClick prop was exposed; trying the keyboard fallback.");
-          if (reactClickInvoked) sendMethod = "button.click -> react.onClick";
-          else sendMethod = "button.click -> keyboard.enter";
-          if (!reactClickInvoked) {
-          recordExecutionEvent("send fallback",platformName,"retrying",
-            "The send button click left the protocol text unchanged and this editor has no form. Trying Enter on the same textarea once.");
-          const enterInit = {key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true};
-          composer.dispatchEvent(new KeyboardEvent("keydown",enterInit));
-          composer.dispatchEvent(new KeyboardEvent("keypress",enterInit));
-          composer.dispatchEvent(new KeyboardEvent("keyup",enterInit));
-          }
-        }
-      }
-
-      // Never resend automatically after the form fallback: a timeout can mean
-      // the page accepted the message but has not yet cleared its editor.
-      const deadline = Date.now() + 5500;
+      // Mobile browsers do not permit extensions to synthesize a trusted
+      // tap on the provider's send button. Do not fake button.click()/Enter:
+      // leave the JSON in the composer and wait for the user to tap Send.
+      recordExecutionEvent("mobile send",platformName,"waiting",
+        "JSON is ready in Meta AI. Tap Meta AI's own Send button to deliver it; the bridge is waiting for the sent message.");
+      setStatus("Tap Meta AI Send to deliver Rustudio JSON");
+      const deadline = Date.now() + 90000;
       while (Date.now() < deadline) {
-        // An empty editor is not proof of delivery: mobile providers can
-        // clear/recreate the textarea for unrelated reasons. Only the exact
-        // protocol marker rendered outside the composer confirms a handoff.
         if (handoffVisibleOutsideComposer(value)) {
           accepted = true;
           break;
         }
-        await waitForHandoff(200);
+        await waitForHandoff(250);
       }
       if (!accepted) {
         const afterComposer = findComposer();
         const afterText = afterComposer ? readComposer(afterComposer).trim() : "";
-        const diagnostic = "Send method: "+sendMethod+
-          "; editor: "+(afterComposer?String(afterComposer.tagName||"unknown").toLowerCase():"not found")+
-          "; editor text length after send: "+afterText.length+
+        const diagnostic = "Mobile handoff is waiting for a real Send-button tap; editor: "+
+          (afterComposer?String(afterComposer.tagName||"unknown").toLowerCase():"not found")+
+          "; protocol still in composer: "+(afterText===String(value).trim())+
           "; marker visible in chat: "+handoffVisibleOutsideComposer(value)+
           ". Message contents are intentionally omitted.";
-        recordExecutionEvent("send diagnostics",platformName,"error",diagnostic);
-        recordExecutionEvent("result handoff",platformName,"waiting","Send was attempted, but the page did not confirm acceptance. "+diagnostic);
-        throw new Error("Meta AI did not confirm the send ("+sendMethod+"). See the send diagnostics activity entry. The JSON result remains in the Rustudio console.");
+        recordExecutionEvent("send diagnostics",platformName,"waiting",diagnostic);
+        recordExecutionEvent("result handoff",platformName,"waiting",diagnostic);
+        throw new Error("JSON is ready in the Meta AI composer, but it was not sent. Tap Meta AI's Send button; the result remains in the Rustudio console.");
       }
       recordExecutionEvent("result handoff",platformName,"success","AI chat accepted the protocol message.");
       return {accepted:true};
