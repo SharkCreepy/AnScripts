@@ -463,11 +463,26 @@
   function writeComposer(el, value) {
     el.focus();
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      const target = String(value);
+      // Prefer the browser editing pipeline on mobile. execCommand("insertText")
+      // emits the input sequence used by real typing, allowing React-controlled
+      // textarea state to update rather than only changing the visible value.
+      try {
+        const length = String(el.value || "").length;
+        if (typeof el.setSelectionRange === "function") el.setSelectionRange(0, length);
+        const inserted = document.execCommand("insertText", false, target);
+        if (inserted && String(el.value || "").trim() === target.trim()) return;
+      } catch (_) {}
+
+      // Fallback for browsers where execCommand is unavailable.
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-      if (setter) setter.call(el, value);
-      else el.value = value;
-      el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:value}));
+      if (setter) setter.call(el, target);
+      else el.value = target;
+      try {
+        el.dispatchEvent(new InputEvent("beforeinput", {bubbles:true,cancelable:true,inputType:"insertText",data:target}));
+      } catch (_) {}
+      el.dispatchEvent(new InputEvent("input", {bubbles:true,inputType:"insertText",data:target}));
       el.dispatchEvent(new Event("change", {bubbles:true}));
       return;
     }
