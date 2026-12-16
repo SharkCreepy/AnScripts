@@ -468,7 +468,12 @@
   async function processProtocolReply(node, raw, round) {
     const payload = parseJsonReply(raw);
     if (!payload) return false;
-    const action = payload.action || (payload.inspect_tools !== undefined ? "inspect_tools" : Array.isArray(payload.calls) ? "call_tools" : payload.done === true ? "done" : "");
+    let action = payload.action || (payload.inspect_tools !== undefined ? "inspect_tools" : Array.isArray(payload.calls) ? "call_tools" : payload.done === true ? "done" : "");
+    // Accept the alternate singular action emitted by some assistant models.
+    // The Rustudio bridge's canonical spelling is call_tool; tool_call is an
+    // equivalent dialect and uses the same tool/arguments fields.
+    if (action === "tool_call") action = "call_tool";
+    if (action === "tool_calls") action = "call_tools";
     const requestedTools = payload.tools || payload.inspect_tools;
     // Normalize singular and batch tool-call dialects into one canonical
     // shape. This is deliberately generic: it works for every tool in the
