@@ -606,7 +606,7 @@
     return false;
   }
 
-  let handoffInFlight = false;
+
   const waitForMeta = async (predicate, timeout) => {
     const started = Date.now();
     while (Date.now() - started < timeout) {
