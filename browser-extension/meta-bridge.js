@@ -584,9 +584,9 @@
   async function executeTool(call) {
     const name=call&&typeof call.tool==="string"?call.tool:"unknown";
     recordExecutionEvent("received",name,"pending","Tool request received by extension.");
-    if (!call || typeof call.tool !== "string" || !call.arguments || typeof call.arguments !== "object" || Array.isArray(call.arguments)) {
+    if (!call || typeof call.tool !== "string" || call.normalizationError || !call.arguments || typeof call.arguments !== "object" || Array.isArray(call.arguments)) {
       recordExecutionEvent("validation",name,"error","Malformed call: expected a tool name and arguments object.");
-      return {ok:false,error:"Malformed tool call. Expected tool and arguments object."};
+      return {ok:false,error:call?.normalizationError || "Malformed tool call. Expected a tool name and JSON arguments object."};
     }
     const tools = window.__rustudioTools || [];
     const toolInfo = tools.find(t => t.name === call.tool);
@@ -643,10 +643,33 @@
     }
   }
 
+  function normalizeToolCall(call) {
+    if (!call || typeof call !== "object") return {tool:undefined,arguments:{}};
+    const tool = call.tool || call.name || call.tool_name || call.function?.name;
+    let args = call.arguments ?? call.args ?? call.input ?? call.params ?? call.parameters ?? call.function?.arguments;
+    if (args === undefined || args === null || args === "") args = {};
+    // Several Meta AI function-call formats serialize arguments as JSON text.
+    // Parse that text before schema validation instead of rejecting a valid call.
+    if (typeof args === "string") {
+      try { args = JSON.parse(args); }
+      catch (_) { return {tool,arguments:args,normalizationError:"Tool arguments were a string but not valid JSON."}; }
+    }
+    // Some wrappers add one extra {arguments:{...}} layer.
+    if (args && typeof args === "object" && !Array.isArray(args) &&
+        Object.keys(args).length === 1 && args.arguments &&
+        typeof args.arguments === "object" && !Array.isArray(args.arguments)) {
+      args = args.arguments;
+    }
+    return {tool,arguments:args};
+  }
+
   async function processProtocolReply(node, raw, round) {
     const payload = parseJsonReply(raw);
     if (!payload) return false;
-    let action = payload.action || (payload.inspect_tools !== undefined ? "inspect_tools" : Array.isArray(payload.calls) ? "call_tools" : payload.done === true ? "done" : "");
+    let action = payload.action || (payload.inspect_tools !== undefined ? "inspect_tools" :
+      Array.isArray(payload.calls) ? "call_tools" :
+      payload.done === true ? "done" :
+      (payload.tool || payload.name || payload.tool_name || payload.function?.name) ? "call_tool" : "");
     // Accept the alternate singular action emitted by some assistant models.
     // The Rustudio bridge's canonical spelling is call_tool; tool_call is an
     // equivalent dialect and uses the same tool/arguments fields.
@@ -658,16 +681,9 @@
     // shape. This is deliberately generic: it works for every tool in the
     // live MCP catalog, not a hardcoded subset.
     if (action === "call_tool") {
-      payload.calls = [{
-        tool: payload.tool || payload.name || payload.tool_name || payload.function?.name,
-        arguments: payload.arguments ?? payload.args ?? payload.input ?? payload.params ?? payload.parameters ?? payload.function?.arguments ?? {}
-      }];
+      payload.calls = [normalizeToolCall(payload)];
     } else if (Array.isArray(payload.calls)) {
-      payload.calls = payload.calls.map(call => ({
-        ...call,
-        tool: call?.tool || call?.name || call?.tool_name || call?.function?.name,
-        arguments: call?.arguments ?? call?.args ?? call?.input ?? call?.params ?? call?.parameters ?? call?.function?.arguments ?? {}
-      }));
+      payload.calls = payload.calls.map(normalizeToolCall);
     }
     // A connect action is a handshake request from the assistant, not a
     // request to call an MCP tool. Return the already-fetched live session
@@ -1038,17 +1054,12 @@
     let directAction = directRequest && directRequest.action;
     if (directAction === "tool_call" || directAction === "tool" || directAction === "execute_tool" || directAction === "run_tool") directAction = "call_tool";
     if (directAction === "tool_calls" || directAction === "execute_tools") directAction = "call_tools";
+    if (!directAction && directRequest && (directRequest.tool || directRequest.name || directRequest.tool_name || directRequest.function?.name)) directAction = "call_tool";
     let directCalls = [];
     if (directRequest && directAction === "call_tool") {
-      directCalls = [{
-        tool: directRequest.tool || directRequest.name,
-        arguments: directRequest.arguments ?? directRequest.args ?? directRequest.input ?? directRequest.params ?? {}
-      }];
+      directCalls = [normalizeToolCall(directRequest)];
     } else if (directRequest && directAction === "call_tools" && Array.isArray(directRequest.calls)) {
-      directCalls = directRequest.calls.map(call => ({
-        tool: call && (call.tool || call.name),
-        arguments: call && (call.arguments ?? call.args ?? call.input ?? call.params) || {}
-      }));
+      directCalls = directRequest.calls.map(normalizeToolCall);
     }
     if (directCalls.length) {
       setStatus("Rustudio executing requested tool…");
