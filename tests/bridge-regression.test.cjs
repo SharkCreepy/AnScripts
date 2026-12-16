@@ -29,6 +29,11 @@ test("parser ignores unrelated JSON and handles braces inside strings", () => {
   assert.equal(parsed.message, "literal } brace");
 });
 
+test("assistant detection excludes user bubbles and bridge handoffs", () => {
+  assert.match(source, /data-message-author-role=\\"user\\"/);
+  assert.match(source, /RUSTUDIO_TASK_JSON\|RUSTUDIO_BRIDGE_/);
+});
+
 test("task execution has correlation and streamed-response stability guards", () => {
   assert.match(source, /activeRequestId=makeConversationUuid\(\)/);
   assert.match(source, /payload\.requestId!==activeRequestId/);
