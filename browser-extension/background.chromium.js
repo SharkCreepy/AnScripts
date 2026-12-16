@@ -89,7 +89,7 @@ async function callMcpTool(conversationId,name,args) {
   const {saved,rustudioMcpByConversation}=await getSavedMcp(conversationId);
   if (!saved.tools.some(tool=>tool.name===name)) throw new Error("Rustudio MCP does not expose the "+name+" tool.");
   const meta=saved.tools.find(tool=>tool.name===name);
-  const readOnly=meta?.annotations?.readOnlyHint===true || /^\\[read\\](?:\\s|$)/i.test(String(meta?.description||"").trimStart()) || (/^(get_tree|get_source|session_info|get_session_info)$/i.test(name) && meta?.annotations?.destructiveHint!==true);
+  const readOnly=meta?.annotations?.readOnlyHint===true || /^\[read\](?:\s|$)/i.test(String(meta?.description||"").trimStart()) || (/^(get_tree|get_source|session_info|get_session_info)$/i.test(name) && meta?.annotations?.destructiveHint!==true);
   const request=()=>rpc(saved.endpoint,saved.token,{jsonrpc:"2.0",id:++mcpRequestId,method:"tools/call",params:{name,arguments:args||{}}},saved.sessionId);
   let response;
   for(let attempt=0;;attempt++) {
