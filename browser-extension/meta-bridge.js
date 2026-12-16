@@ -551,25 +551,33 @@
       // preferredComposer can be a stale editor left behind after a mobile
       // chat re-render; writing to it can make the user's real draft disappear.
       let composer = findComposer(preferredComposer);
-      // Wait for the replacement editor instead of writing into a stale node.
+      // Mobile chat pages can replace the editor during send/response updates.
       for (let attempt = 0; !composer && attempt < 32; attempt++) {
         await waitForHandoff(250);
-        composer = findComposer(preferredComposer);
+        composer = findComposer();
       }
-      if (!composer) throw new Error("AI chat composer is temporarily unavailable. Your original message was not replaced; wait for the chat input to return and retry.");
-      const form = composer.closest("form");
-      const draftBeforeHandoff = readComposer(composer);
+      if (!composer) throw new Error("AI chat composer is temporarily unavailable. The Rustudio JSON result remains in the extension console.");
       const expected = String(expectedDraft || "").trim();
-      if (draftBeforeHandoff.trim() !== expected) {
-        throw new Error(draftBeforeHandoff.trim()
-          ? "Your draft was left untouched. Send or clear it before the Rustudio handoff."
-          : "The chat composer changed before handoff; no text was replaced.");
+      // Never overwrite unrelated typing. Queue the JSON handoff until the
+      // user sends/clears that draft; a matching submitted prompt or an empty
+      // composer is safe to replace. Re-query because mobile Meta AI swaps nodes.
+      let draftBeforeHandoff = readComposer(composer).trim();
+      if (draftBeforeHandoff !== expected && draftBeforeHandoff !== "") {
+        recordExecutionEvent("result handoff",platformName,"waiting","JSON results are queued safely until the current draft is sent or cleared. Your text will not be overwritten.");
+        const deadline = Date.now() + 60000;
+        while (Date.now() < deadline && draftBeforeHandoff !== "" && draftBeforeHandoff !== expected) {
+          await waitForHandoff(300);
+          composer = findComposer();
+          if (!composer) continue;
+          draftBeforeHandoff = readComposer(composer).trim();
+        }
       }
-      // Follow-up protocol messages are only allowed into a genuinely idle,
-      // unfocused composer. This closes the race where a user starts typing
-      // while the bridge is processing a tool result.
-      if (!expected && !options.allowFocusedEmpty && (document.activeElement === composer || composer.contains(document.activeElement))) {
-        throw new Error("You are typing in the chat. Your draft was left untouched; the Rustudio result remains in the extension console.");
+      if (!composer) composer = findComposer();
+      if (!composer) throw new Error("AI chat composer did not return. The Rustudio JSON result remains in the extension console.");
+      const form = composer.closest("form");
+      draftBeforeHandoff = readComposer(composer).trim();
+      if (draftBeforeHandoff !== "" && draftBeforeHandoff !== expected) {
+        throw new Error("Your draft is still in the composer after waiting. The JSON result is preserved in the Rustudio console; send or clear your draft to retry.");
       }
       captureAssistantBaseline();
       recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message without replacing an unrelated draft.");
