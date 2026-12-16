@@ -519,6 +519,20 @@
     return out.length > MAX_RESULT_CHARS ? out.slice(0,MAX_RESULT_CHARS) + "…[truncated]" : out;
   }
 
+  function prepareResultsForHandoff(results) {
+    // Preserve full output in the extension console while bounding chat context.
+    const perResultLimit = 18000;
+    return (Array.isArray(results) ? results : []).map(item => {
+      if (!item || typeof item !== "object") return {ok:false,error:"Malformed tool result."};
+      if (!item.ok) return {tool:item.tool || "unknown",ok:false,error:String(item.error || "Rustudio tool failed.").slice(0,3000)};
+      let serialized;
+      try { serialized = JSON.stringify(item.result); }
+      catch (_) { serialized = String(item.result); }
+      if (serialized.length <= perResultLimit) return item;
+      return {tool:item.tool || "unknown",ok:true,resultPreview:serialized.slice(0,perResultLimit),truncated:true,originalCharacters:serialized.length,note:"Result shortened for chat handoff. Full output remains in the Rustudio console. Request a narrower path, range, or query for more detail."};
+    });
+  }
+
   function isReadOnlyTool(toolInfo) {
     const annotations = toolInfo && toolInfo.annotations || {};
     const description = String(toolInfo && toolInfo.description || "").trimStart();
@@ -744,12 +758,12 @@
     showDirectToolResults(results);
     toolRounds += 1;
     if (toolRounds >= MAX_TOOL_ROUNDS) {
-      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results,pendingChanges:describePending(),limitReached:true}}) +
+      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:prepareResultsForHandoff(results),pendingChanges:describePending(),limitReached:true}}) +
         "\nStop tool use now. Explain what you found and any remaining limitation.");
       return true;
     }
     try {
-      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
+      await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results:prepareResultsForHandoff(results),pendingChanges:describePending()}}) +
         "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. All listed tools execute immediately. Use these actual results and continue the task. Return a JSON tool request if more work is needed, otherwise action done.");
     } catch (handoffError) {
       recordExecutionEvent("result handoff","Meta AI","error",handoffError.message||String(handoffError));
@@ -1075,7 +1089,7 @@
         showDirectToolResults(results);
         try {
           await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" +
-            JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results}}) +
+            JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:prepareResultsForHandoff(results)}}) +
             "\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.");
         } catch (handoffError) {
           const output=toolConsole && toolConsole.querySelector("[data-result]");
