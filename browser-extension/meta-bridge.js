@@ -2,6 +2,15 @@
   if (window.__rustudioMetaChatInstalled) return;
   window.__rustudioMetaChatInstalled = true;
 
+  const AI_PLATFORM = (() => {
+    const host = location.hostname.toLowerCase();
+    if (/(^|\.)meta\.ai$/.test(host)) return {id:"meta",name:"Meta AI"};
+    if (/(^|\.)qwen\.ai$/.test(host)) return {id:"qwen",name:"Qwen"};
+    if (/(^|\.)deepseek\.com$/.test(host)) return {id:"deepseek",name:"DeepSeek"};
+    return {id:"generic",name:"AI chat"};
+  })();
+  const platformName = AI_PLATFORM.name;
+
   const style = document.createElement("style");
   style.textContent = "#rustudio-chat-status{position:fixed;z-index:2147483646;display:flex;align-items:center;gap:9px;box-sizing:border-box;padding:9px 13px;border:1px solid rgba(148,163,184,.24);border-radius:13px;background:rgba(20,22,27,.97);color:#f3f4f6;box-shadow:0 5px 22px rgba(0,0,0,.24);font:12px/1.2 system-ui,sans-serif;backdrop-filter:blur(14px);cursor:pointer;pointer-events:auto}#rustudio-chat-status i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.13)}#rustudio-chat-status[data-on=true] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}#rustudio-chat-status span{font-weight:600;white-space:nowrap}#rustudio-chat-status small{margin-left:auto;color:#a1a1aa;font-size:11px;white-space:nowrap}#rustudio-chat-panel{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;width:min(360px,calc(100vw - 24px));padding:15px;border:1px solid rgba(148,163,184,.25);border-radius:14px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.4 system-ui,sans-serif}#rustudio-chat-panel[data-open=true]{display:block}#rustudio-chat-panel strong{display:block;margin-bottom:5px;font-size:14px}#rustudio-chat-panel p{margin:0 0 11px;color:#a1a1aa;font-size:12px}#rustudio-chat-panel input{display:block;box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #3f424b;border-radius:8px;background:#101116;color:#fff;font:13px system-ui}#rustudio-chat-panel button{padding:9px 12px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:650}#rustudio-chat-panel button:disabled{opacity:.45}#rustudio-chat-panel .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}#rustudio-chat-panel .secondary{background:#30333b;color:#eee}#rustudio-chat-panel .hint{margin-top:9px;font-size:11px;color:#a1a1aa}";
 
@@ -269,9 +278,35 @@
   }
 
   function findComposer() {
-    const nodes = Array.from(document.querySelectorAll('[contenteditable="true"],textarea,[role="textbox"]'))
-      .filter(el => el.getClientRects().length && !status.contains(el));
-    return nodes.length ? nodes[nodes.length - 1] : null;
+    // Prefer known chat editors, then fall back to semantic editor elements.
+    const selectors = [
+      '[data-testid*="composer"] [contenteditable="true"]',
+      '[data-testid*="input"] [contenteditable="true"]',
+      '[contenteditable="true"][data-lexical-editor="true"]',
+      '[contenteditable="true"][role="textbox"]',
+      '[contenteditable="true"]',
+      'textarea[placeholder]',
+      'textarea',
+      '[role="textbox"]'
+    ];
+    const nodes = [];
+    for (const selector of selectors) {
+      for (const el of document.querySelectorAll(selector)) {
+        if (!el.getClientRects().length || status.contains(el) || nodes.includes(el)) continue;
+        const label = [el.getAttribute("placeholder"),el.getAttribute("aria-label"),el.getAttribute("data-placeholder")].filter(Boolean).join(" ").toLowerCase();
+        if (/(search|filter|find in chat)/.test(label)) continue;
+        nodes.push(el);
+      }
+    }
+    const scored = nodes.map((el,index) => {
+      const label=[el.getAttribute("placeholder"),el.getAttribute("aria-label"),el.getAttribute("data-placeholder")].filter(Boolean).join(" ").toLowerCase();
+      let score=index;
+      if (el.closest("form")) score+=100;
+      if (/(message|ask|send|prompt|reply|chat)/.test(label)) score+=200;
+      if (el.matches('[contenteditable="true"]')) score+=20;
+      return {el,score};
+    }).sort((a,b)=>a.score-b.score);
+    return scored.length ? scored[scored.length-1].el : null;
   }
 
   function readComposer(el) {
@@ -341,13 +376,13 @@
   }
 
   async function submitPrompt(value) {
-    if (handoffInFlight) throw new Error("A previous Meta AI handoff is still being checked. No duplicate was sent.");
+    if (handoffInFlight) throw new Error("A previous AI chat handoff is still being checked. No duplicate was sent.");
     handoffInFlight = true;
     bypass = true;
     let accepted = false;
     try {
       const composer = findComposer();
-      if (!composer) throw new Error("Meta AI message box was not found.");
+      if (!composer) throw new Error("AI chat message box was not found.");
       const form = composer.closest("form");
       captureAssistantBaseline();
       recordExecutionEvent("result handoff","Meta AI","running","Preparing protocol message for the chat composer.");
@@ -356,7 +391,7 @@
       // React-controlled editors can reject programmatic insertion. Verify the
       // actual editor state before attempting to send anything.
       if (readComposer(composer).trim() !== String(value).trim()) {
-        throw new Error("Meta AI composer did not retain the protocol message; nothing was sent.");
+        throw new Error("AI chat composer did not retain the protocol message; nothing was sent.");
       }
       recordExecutionEvent("result handoff","Meta AI","waiting","Protocol text is in the composer; checking the send control.");
       let button = null;
@@ -388,9 +423,9 @@
       }
       if (!accepted) {
         recordExecutionEvent("result handoff","Meta AI","waiting","Send was attempted, but the page did not confirm acceptance. The message was not resent to avoid duplicates.");
-        throw new Error("Meta AI send status is uncertain. Check the chat before retrying; the Rustudio result remains in the extension console.");
+        throw new Error("AI chat send status is uncertain. Check the chat before retrying; the Rustudio result remains in the extension console.");
       }
-      recordExecutionEvent("result handoff","Meta AI","success","Meta AI chat accepted the protocol message.");
+      recordExecutionEvent("result handoff","Meta AI","success","AI chat accepted the protocol message.");
       return {accepted:true};
     } catch (error) {
       if (!accepted) recordExecutionEvent("result handoff","Meta AI","error",error.message || String(error));
@@ -505,14 +540,19 @@
   }
 
   function getAssistantNodes() {
-    // Meta AI's DOM differs across desktop/mobile and changes frequently.
-    // Collect likely assistant text containers, including the generic blocks
-    // used by the mobile UI, then de-duplicate nested candidates.
+    // Provider DOMs differ and change frequently. Use semantic selectors plus
+    // common Qwen / DeepSeek message containers, then de-duplicate nested nodes.
     const selectors = [
       '[data-message-author-role="assistant"]',
       '[data-testid*="message"]',
       '[data-testid*="response"]',
       '[data-testid*="chat"]',
+      '[data-message-id]',
+      '[data-testid*="message-content"]',
+      '[class*="message-content"]',
+      '[class*="chat-message"]',
+      '.ds-markdown',
+      '.markdown',
       '[role="article"]',
       '[dir="auto"]',
       'pre',
@@ -1122,7 +1162,7 @@
         /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,100}\b(available|connected|access|call|use)\b/i.test(raw);
       const needsTools = taskNeedsRustudio(activeTask);
       if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) return;
-      if (protocolRetryUsed) { setStatus(needsTools ? "Meta AI did not use Rustudio tools" : "Rustudio ready"); return; }
+      if (protocolRetryUsed) { setStatus(needsTools ? "AI did not use Rustudio tools" : "Rustudio ready"); return; }
 
       // If Meta AI refuses or fails to emit a tool request, perform a bounded
       // read-only inspection locally. Never select a write-capable tool here.
@@ -1380,7 +1420,7 @@
     }
     if(!panel) {
       panel=document.createElement("div"); panel.id="rustudio-chat-panel";
-      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect once here. New Meta AI chats attach their own Rustudio session automatically.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect Rustudio</button></div><div class=\"hint\">Connection details are saved locally. Each chat gets an isolated MCP session automatically.</div><div class=\"row\"><button class=\"secondary\" data-tools>Open direct tool console</button></div>";
+      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect once here. New chats on supported AI sites attach their own Rustudio session automatically.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect Rustudio</button></div><div class=\"hint\">Connection details are saved locally. Each chat gets an isolated MCP session automatically.</div><div class=\"row\"><button class=\"secondary\" data-tools>Open direct tool console</button></div>";
       document.body.appendChild(panel);
       panel.querySelector("[data-connect]").addEventListener("click",connectCurrentConversation);
       panel.querySelector("[data-close]").addEventListener("click",()=>panel.dataset.open="false");
