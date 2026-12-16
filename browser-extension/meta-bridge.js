@@ -176,6 +176,14 @@
   }
   const bootstrappedConversations = new Set();
 
+  function compactToolDirectory() {
+    return (window.__rustudioTools || []).map(tool => ({
+      name:tool.name,
+      description:String(tool.description || "").replace(/\s+/g," ").slice(0,180),
+      readOnly:isReadOnlyTool(tool)
+    }));
+  }
+
   function buildConnectionBootstrap() {
     const envelope = {
       protocol:"rustudio-bridge",
@@ -183,21 +191,15 @@
       action:"connect",
       connected:true,
       sessionInfo:sessionInfo,
-      toolDirectory:(window.__rustudioTools || []).map(tool=>({
-        name:tool.name,
-        description:tool.description || "",
-        inputSchema:tool.inputSchema || {type:"object",properties:{}},
-        annotations:tool.annotations || {}
-      }))
+      toolDirectory:compactToolDirectory()
     };
     return [
-      "RUSTUDIO BRIDGE — AUTOMATIC CONNECTION HANDSHAKE",
-      "The browser extension has connected to the user's live Rustudio MCP server for THIS Meta AI conversation.",
-      "This message is the bridge bootstrap. The JSON below is actual connection context supplied by the extension, not a request for you to write JSON and not game configuration.",
-      "You can use the listed tools through the browser extension. You do not need native Meta AI tools or a separate Rustudio integration.",
-      "When the user asks for a Roblox Studio task, issue the exact rustudio-bridge JSON tool request in your assistant reply. The extension executes it and sends the real result back into this conversation.",
-      "Do not tell the user to paste protocol JSON, copy results, or connect a native tool. Do not claim you are disconnected while connected:true is supplied below.",
-      "For unrelated questions, answer normally. For Studio work, inspect before editing, use only listed tools and their exact schemas, and verify changes with actual tool results.",
+      "RUSTUDIO BRIDGE CONNECTED",
+      "Use the connected Rustudio tools for Roblox Studio tasks. Tool calls are plain JSON replies intercepted and executed by this extension; no native Meta AI tool is needed.",
+      "Use only names in toolDirectory. Discover Instance paths with get_tree before reading or editing them. Use exact returned paths and actual tool results.",
+      "If a selected tool's arguments are unclear, request its schema with inspect_tools. Do not invent tool names or arguments.",
+      "One call: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"tool_name\",\"params\":{}}}. Multiple calls use action call_tools and a calls array. Return only JSON for tool requests; finish with action done and a user-facing message.",
+      "All listed tools execute immediately. Never claim a call succeeded until its actual result is returned. For unrelated questions, answer normally.",
       JSON.stringify({rustudio:envelope})
     ].join("\n\n");
   }
@@ -414,59 +416,25 @@
   }
 
   function protocolPrompt(userText) {
-    const tools = (window.__rustudioTools || []).map(t => ({
-      name:t.name,
-      description:t.description || "",
-      inputSchema:t.inputSchema || {type:"object",properties:{}},
-      annotations:t.annotations || {},
-      readOnly:isReadOnlyTool(t)
-    }));
     approvalGranted = false;
     const envelope = {
       protocol:"rustudio-bridge",
       version:1,
       task:userText,
       sessionInfo:sessionInfo,
-      recentMessages:recentUserMessages,
-      pendingChanges:describePending(),
-      toolDirectory:tools,
-      rules:[
-        "You are operating with the Rustudio Bridge browser extension. It is installed in this browser page and monitors your assistant replies.",
-        "CRITICAL: You do NOT need a native Rustudio tool, function-call API, connector, or tool integration in your own AI session. The extension executes commands by reading ordinary text that YOU write in your reply. This is the intended interface.",
-        "Do not say that Rustudio tools are unavailable merely because they are not listed in your native tool picker. Do not ask the user to paste results or JSON from Studio. The browser extension performs the execution and sends the actual result back as the next message.",
-        "A command is NOT a native function call. It is a plain JSON object typed into your normal assistant response, with the exact top-level rustudio envelope described below. The extension intercepts it and runs it against the user's connected Rustudio MCP server.",
-        "The toolDirectory is the live catalogue returned by Rustudio. Every listed tool is available to this extension. Choose tools only from this catalogue; never invent tool names.",
-        "The sessionInfo field is fetched from Rustudio's session-info MCP tool during connection. It is the authoritative live Roblox Studio context (for example game/experience name, place ID, universe ID, creator/studio identity, and current session). Use it as context for every Studio task. Do not ask the user for details already present there. Do not invent missing fields; if sessionInfo.available is false or a field is absent, say that the server did not provide it and use the session-info tool if available.",
-        "At the start of each Studio task, read sessionInfo before acting. If the task references the current game, use the exact game and ID values from sessionInfo when identifying the target experience. Do not confuse place ID, universe ID, creator ID, or user ID.",
-        "MANDATORY INSTANCE DISCOVERY: Before reading or editing any Roblox Instance by name/path, call get_tree on its known parent first. For a requested script, list its likely container (normally game.ServerScriptService, game.ServerStorage, game.ReplicatedStorage, game.StarterPlayer, or game.StarterGui), inspect the actual returned tree, and only then call get_source using an exact full path present in that result. Never guess or fabricate an Instance path.",
-        "If the user says conversation, chat, this chat, or Meta AI conversation, treat it as the conversation transcript, NOT a Roblox Instance. Never try game.conversation or game.Chat.conversation unless get_tree explicitly returned that exact Instance and the user clearly means it.",
-        "For requests to find/read scripts in ServerScriptService, first call get_tree for game.ServerScriptService. Use depth and limit only when supported by the inspected schema. Wait for the actual result; call get_source only for a real Script or LocalScript path shown in that result.",
-        "After every tool call, use its actual returned result as the only source of truth for subsequent paths and arguments. Never repeat a failed guessed path; adapt from the returned tree or error.",
-        "The toolDirectory contains the live inputSchema and annotations for each listed tool. Read that schema and use its exact required argument names, types, enums, and constraints. Do not invent arguments. Use inspect_tools only if a tool schema is missing or unclear; then wait for the returned schema before calling the tool.",
-        "After the schema is returned, request execution using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. A single-call form is also accepted: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_tool_name\",\"params\":{}}}.",
-        "Use exact parameter names and types from the returned schema. Do not wrap the protocol object in Markdown fences or add prose around a tool-control response.",
-        "Only tools explicitly marked read-only execute without confirmation. Other tools are queued in the extension's visible approval panel. Do not ask the user to type approval phrases or claim a queued tool has run.",
-        "When a real tool result arrives, interpret it and continue the original task. Do not ask the user to paste the result JSON.",
-        "When the task is complete, return {\"rustudio\":{\"version\":1,\"action\":\"done\",\"message\":\"user-facing answer\"}}.",
-        "For Roblox Studio tasks, inspect before assuming. Read the full relevant script before proposing edits and verify approved changes afterward.",
-        "Never claim a tool call succeeded unless an actual result was returned. If a tool returns an error, explain it accurately and adapt.",
-        "For unrelated questions, answer normally without using Rustudio."
-      ]
+      toolDirectory:compactToolDirectory()
     };
     return [
-      "RUSTUDIO BRIDGE OPERATING CONTEXT",
-      "The user has installed the Rustudio Bridge browser extension. It is active in this Meta AI page and reads assistant reply text. When you write a valid Rustudio JSON control object, the extension intercepts it, executes the requested MCP tool against the user's connected Roblox Studio, and injects the real tool result into this same conversation.",
-      "This is NOT native function calling. You do not need a Rustudio tool exposed by Meta AI. You must write the JSON as ordinary assistant response text so the extension can see it. Saying 'I do not have a Rustudio tool connected in this chat' is incorrect in this setup.",
-      "Never ask the user to copy/paste a tool result, run a command manually, or reconnect when the supplied tool catalogue is present. Do not merely describe the command you intend to run; emit the JSON request.",
-      "PATH SAFETY: Discover Roblox Instances with get_tree before referencing them. A path is valid only if returned by get_tree or explicitly supplied by the user as a known existing path. Never infer that chat words such as conversation are Roblox Instances.",
-      "SCRIPT READING WORKFLOW: When asked to locate/read a script in ServerScriptService, call get_tree for game.ServerScriptService first. Wait for its actual result. Then call get_source only for the exact Script/LocalScript path shown in that result. Never guess, skip discovery, or fabricate paths.",
-      "The following sessionInfo is the live context fetched from the connected Rustudio session. Treat it as authoritative; do not ask the user to repeat details already present:", 
-      JSON.stringify(sessionInfo || {available:false,error:"No session information was returned by Rustudio."}),
-      "Use the live tool catalogue, including each tool’s exact inputSchema and annotations, and the following exact protocol:",
-      JSON.stringify(envelope),
-      "Continue until the user's task is complete. Tool requests are plain text for the extension, not calls to Meta AI's own tools. Non-read-only tools require the user to type 'approve pending changes' before execution."
+      "RUSTUDIO TASK",
+      "The browser extension is connected to the user's live Rustudio MCP session. It executes JSON tool requests written in your normal reply and sends actual results back here. No native Meta AI tool is required.",
+      "Use only tools listed in toolDirectory. Never invent tool names or arguments. If you need a tool's exact arguments, request its schema with action inspect_tools and {\"tools\":[\"exact_name\"]}. Request only the schema you need.",
+      "For Roblox Instance paths, call get_tree on the known parent first. Use only exact paths returned by get_tree; then call get_source or the relevant tool. Base every next step on actual tool results.",
+      "One call: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_name\",\"params\":{}}}. Multiple calls: action call_tools with calls:[{tool,arguments}]. Return only JSON for tool requests. Finish with action done and message.",
+      "All listed tools execute immediately. Never say a tool is unavailable because it is not in Meta AI's native tool picker. Never claim success without a real result. For unrelated questions, answer normally.",
+      JSON.stringify({rustudio:envelope})
     ].join("\n\n");
   }
+
   function getAssistantNodes() {
     // Meta AI's DOM differs across desktop/mobile and changes frequently.
     // Collect likely assistant text containers, including the generic blocks
@@ -708,12 +676,7 @@
       const connection = {
         connected: !!connected,
         sessionInfo: sessionInfo || {available:false,error:"No session information was returned by Rustudio."},
-        toolDirectory: (window.__rustudioTools || []).map(tool => ({
-          name:tool.name,
-          description:tool.description || "",
-          inputSchema:tool.inputSchema || {type:"object",properties:{}},
-          annotations:tool.annotations || {}
-        }))
+        toolDirectory: compactToolDirectory()
       };
       setStatus(connected ? "Sending Studio session to Meta AI…" : "Rustudio connection unavailable");
       await submitPrompt("[RUSTUDIO_BRIDGE_CONNECTION_JSON]\n" +
@@ -727,7 +690,7 @@
         return true;
       }
       const tools = window.__rustudioTools || [];
-      const requested = [...new Set(requestedTools)].slice(0,8);
+      const requested = [...new Set(requestedTools)].slice(0,4);
       const schemas = [];
       for (const name of requested) {
         const tool = tools.find(item => item.name === name);
@@ -771,7 +734,7 @@
     }
     try {
       await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results,pendingChanges:describePending()}}) +
-        "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. Read-only calls run directly; all other calls are queued in the extension's approval panel. Never imply a queued write has already run. After approval, verify changes by reading the affected objects back.");
+        "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. All listed tools execute immediately. Use these actual results and continue the task. Return a JSON tool request if more work is needed, otherwise action done.");
     } catch (handoffError) {
       recordExecutionEvent("result handoff","Meta AI","error",handoffError.message||String(handoffError));
       const output=toolConsole && toolConsole.querySelector("[data-result]");
