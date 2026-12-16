@@ -380,33 +380,55 @@
     }
   }
 
-  function findComposer() {
-    // Prefer known chat editors, then fall back to semantic editor elements.
+  function findComposer(preferred = null) {
+    // Mobile providers frequently swap editor implementations (textarea,
+    // Lexical, ProseMirror, Slate, contenteditable) and may report zero layout
+    // rects during keyboard/viewport transitions. Do not use rect visibility
+    // as the sole eligibility test.
     const selectors = [
       '[data-testid*="composer"] [contenteditable="true"]',
       '[data-testid*="input"] [contenteditable="true"]',
       '[contenteditable="true"][data-lexical-editor="true"]',
+      '[data-lexical-editor="true"]',
+      '[data-slate-editor="true"]',
+      '.ProseMirror[contenteditable="true"]',
+      '[contenteditable="plaintext-only"]',
       '[contenteditable="true"][role="textbox"]',
       '[contenteditable="true"]',
       'textarea[placeholder]',
       'textarea',
+      'input[placeholder]',
       '[role="textbox"]'
     ];
     const nodes = [];
+    const add = el => {
+      if (!el || !el.isConnected || isRustudioUI(el) ||
+          el.matches(':disabled,[readonly]') || nodes.includes(el)) return;
+      const label = [el.getAttribute("placeholder"),el.getAttribute("aria-label"),
+        el.getAttribute("data-placeholder"),el.getAttribute("data-testid")].filter(Boolean).join(" ").toLowerCase();
+      if (/(search|filter|find in chat|search the web)/.test(label)) return;
+      if (!(el.matches('textarea,input,[role="textbox"],[contenteditable="true"],[contenteditable="plaintext-only"],[data-lexical-editor="true"],[data-slate-editor="true"]'))) return;
+      nodes.push(el);
+    };
+    add(document.activeElement);
+    add(preferred);
     for (const selector of selectors) {
-      for (const el of document.querySelectorAll(selector)) {
-        if (!el.getClientRects().length || isRustudioUI(el) || nodes.includes(el)) continue;
-        const label = [el.getAttribute("placeholder"),el.getAttribute("aria-label"),el.getAttribute("data-placeholder")].filter(Boolean).join(" ").toLowerCase();
-        if (/(search|filter|find in chat)/.test(label)) continue;
-        nodes.push(el);
-      }
+      let matches = [];
+      try { matches = document.querySelectorAll(selector); } catch (_) {}
+      for (const el of matches) add(el);
     }
     const scored = nodes.map((el,index) => {
-      const label=[el.getAttribute("placeholder"),el.getAttribute("aria-label"),el.getAttribute("data-placeholder")].filter(Boolean).join(" ").toLowerCase();
+      const label=[el.getAttribute("placeholder"),el.getAttribute("aria-label"),
+        el.getAttribute("data-placeholder"),el.getAttribute("data-testid")].filter(Boolean).join(" ").toLowerCase();
+      const rect=el.getBoundingClientRect();
       let score=index;
-      if (el.closest("form")) score+=100;
-      if (/(message|ask|send|prompt|reply|chat)/.test(label)) score+=200;
-      if (el.matches('[contenteditable="true"]')) score+=20;
+      if (el === document.activeElement || el.contains(document.activeElement)) score+=10000;
+      if (el.closest("form")) score+=300;
+      if (/(message|ask|send|prompt|reply|chat)/.test(label)) score+=500;
+      if (el.matches('[contenteditable="true"],[contenteditable="plaintext-only"],[data-lexical-editor="true"],[data-slate-editor="true"]')) score+=80;
+      if (rect.width>0 && rect.height>0) score+=100;
+      if (rect.bottom>0 && rect.top<window.innerHeight) score+=50;
+      if (el.closest('[aria-hidden="true"],[hidden]')) score-=10000;
       return {el,score};
     }).sort((a,b)=>a.score-b.score);
     return scored.length ? scored[scored.length-1].el : null;
@@ -489,11 +511,11 @@
       // Always target the currently active page composer first. A connected
       // preferredComposer can be a stale editor left behind after a mobile
       // chat re-render; writing to it can make the user's real draft disappear.
-      let composer = findComposer();
+      let composer = findComposer(preferredComposer);
       // Wait for the replacement editor instead of writing into a stale node.
       for (let attempt = 0; !composer && attempt < 32; attempt++) {
         await waitForHandoff(250);
-        composer = findComposer();
+        composer = findComposer(preferredComposer);
       }
       if (!composer) throw new Error("AI chat composer is temporarily unavailable. Your original message was not replaced; wait for the chat input to return and retry.");
       const form = composer.closest("form");
