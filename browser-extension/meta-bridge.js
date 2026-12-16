@@ -595,7 +595,7 @@
         throw new Error("AI chat composer did not retain the protocol message; nothing was sent.");
       }
       // Mobile browsers do not permit extensions to synthesize a trusted
-      // tap on the provider's send button. Do not fake button.click()/Enter:
+      // tap on the provider's send button. Avoid synthetic provider actions:
       // leave the JSON in the composer and wait for the user to tap Send.
       recordExecutionEvent("mobile send",platformName,"waiting",
         "JSON is ready in Meta AI. Tap Meta AI's own Send button to deliver it; the bridge is waiting for the sent message.");
