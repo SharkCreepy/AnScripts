@@ -109,7 +109,7 @@ test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", ()
 
 
 test("mobile Meta AI handoff synchronizes React and invokes its Send control", () => {
-  assert.match(source, /function reactPropsFor\\(el, handlerName = ""\\)/);
+  assert.match(source, /function reactPropsFor\(el, handlerName = ""\)/);
   assert.match(source, /function invokeReactHandler\(el, handlerName\)/);
   assert.match(source, /function findMobileSendButton\(composer\)/);
   const start = source.indexOf("async function submitPrompt(");
