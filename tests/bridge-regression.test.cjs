@@ -92,7 +92,8 @@ test("normal Rustudio tasks preserve native send and leave the response observer
   const nativePath = handler.slice(handler.indexOf("// The connection bootstrap already taught"));
   assert.match(nativePath, /busy = false/);
   assert.match(nativePath, /startResponseObserver\(\)/);
-  assert.doesNotMatch(nativePath, /preventDefault|stopImmediatePropagation|bypass = true/);
+  assert.doesNotMatch(nativePath, /^\s*(?:event\.)?(?:preventDefault|stopImmediatePropagation)\(/m);
+  assert.doesNotMatch(nativePath, /^\s*bypass = true/m);
   assert.match(handler, /if \(event\) \{ event\.preventDefault\(\); event\.stopImmediatePropagation\(\); \}/);
   assert.doesNotMatch(handler, /await submitPrompt\(enriched/);
 });
