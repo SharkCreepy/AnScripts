@@ -495,7 +495,6 @@
         await waitForHandoff(250);
         composer = findComposer();
       }
-      if (!composer && preferredComposer && preferredComposer.isConnected) composer = preferredComposer;
       if (!composer) throw new Error("AI chat composer is temporarily unavailable. Your original message was not replaced; wait for the chat input to return and retry.");
       const form = composer.closest("form");
       const draftBeforeHandoff = readComposer(composer);
