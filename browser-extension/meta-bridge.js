@@ -525,16 +525,30 @@
 
   function handoffVisibleOutsideComposer(value) {
     const marker = String(value).match(/^\[RUSTUDIO_[A-Z_]+\]/)?.[0];
-    if (!marker) return false;
-    const candidates = document.querySelectorAll(
-      '[data-message-author-role="user"],[data-testid*="message"],[role="article"],[dir="auto"]'
-    );
-    for (let i = Math.max(0, candidates.length - 80); i < candidates.length; i++) {
+    if (!marker || !document.body) return false;
+
+    // Meta AI mobile does not consistently label sent user messages with
+    // data-testid/role attributes. Search recent rendered text nodes instead
+    // of relying on provider-specific message selectors.
+    const candidates = document.body.querySelectorAll("*");
+    const start = Math.max(0, candidates.length - 1400);
+    for (let i = candidates.length - 1; i >= start; i--) {
       const node = candidates[i];
-      if (!node || !node.isConnected || node.closest("#rustudio-chat-status,#rustudio-chat-panel") ||
-          node.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
-      const text = node.innerText || node.textContent || "";
-      if (text.includes(marker) && !node.querySelector('[contenteditable="true"],textarea,[role="textbox"]')) return true;
+      if (!node || !node.isConnected || isRustudioUI(node) ||
+          node.matches('textarea,input,[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"]') ||
+          node.closest('textarea,input,[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"],#rustudio-chat-status,#rustudio-chat-panel,#rustudio-tool-console')) continue;
+      const text = (node.innerText || node.textContent || "").trim();
+      if (!text.includes(marker)) continue;
+      // Ignore large ancestors when a smaller descendant contains the marker;
+      // the smallest matching rendered message is the strongest evidence.
+      let childHasMarker = false;
+      for (const child of Array.from(node.children || [])) {
+        if ((child.innerText || child.textContent || "").includes(marker)) {
+          childHasMarker = true;
+          break;
+        }
+      }
+      if (!childHasMarker) return true;
     }
     return false;
   }
