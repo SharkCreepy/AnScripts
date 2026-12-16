@@ -640,8 +640,9 @@
   }
 
   function isReadOnlyTool(tool) {
-    return !!tool && tool.annotations?.destructiveHint!==true &&
-      (tool.annotations?.readOnlyHint===true || /^\\[read\\](?:\\s|$)/i.test(String(tool.description||"")));
+    // Explicit allowlist: these two MCP operations only read the Explorer tree
+    // and script source. MCP servers often omit optional read-only annotations.
+    return !!tool && ["get_tree","get_source"].includes(tool.name);
   }
 
   async function runReadOnlyFallback(plan, tools) {
