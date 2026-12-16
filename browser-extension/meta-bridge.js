@@ -1514,8 +1514,6 @@
     toolRounds = 0;
     protocolRetryUsed = false;
     lastProcessed = "";
-    if (event) { event.preventDefault(); event.stopImmediatePropagation(); }
-
     // If the user pastes a Rustudio protocol envelope directly, execute that
     // explicit request in the extension instead of asking Meta AI to echo it
     // back as an assistant message. This avoids depending on Meta AI's DOM
@@ -1532,6 +1530,7 @@
       directCalls = directRequest.calls.map(normalizeToolCall);
     }
     if (directCalls.length) {
+      if (event) { event.preventDefault(); event.stopImmediatePropagation(); }
       setStatus("Rustudio executing requested tool…");
       try {
         const results = [];
@@ -1561,10 +1560,13 @@
     // The connection bootstrap already taught this chat how to call Rustudio.
     // Let the user's message pass through the site's native send path unchanged.
     // This removes the per-message composer rewrite that caused draft loss.
+    // Natural-language requests must continue through the provider's native
+    // send event. The previous unconditional preventDefault/bypass sequence
+    // swallowed the send, and busy remained true so the response observer
+    // refused to inspect every assistant reply.
+    busy = false;
     setStatus("Rustudio task detected · " + platformName);
     startResponseObserver();
-    bypass = true;
-    setTimeout(() => { bypass = false; }, 0);
   }
 
 
@@ -1699,7 +1701,9 @@
     const target = event.target.closest && event.target.closest('button,[role="button"]');
     if (!target || !/send|submit/i.test([target.getAttribute("aria-label"),target.getAttribute("title"),target.innerText].filter(Boolean).join(" "))) return;
     const composer = findComposer();
-    if (composer) submitUserMessage(composer, composer.closest("form"), event);
+    // Form-backed composers are handled by the submit listener below. Only
+    // intercept a send-button click when the provider has no form to submit.
+    if (composer && !composer.closest("form")) submitUserMessage(composer, null, event);
   }, true);
 
   // Fallback for mobile layouts whose send button has no accessible
@@ -1717,8 +1721,9 @@
   document.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || bypass || busy) return;
     const composer = findComposer();
-    if (composer && (composer.contains(event.target) || composer === event.target))
-      submitUserMessage(composer, composer.closest("form"), event);
+    if (composer && !composer.closest("form") &&
+        (composer.contains(event.target) || composer === event.target))
+      submitUserMessage(composer, null, event);
   }, true);
 
   // Response observation starts only after the user submits a Rustudio task.
