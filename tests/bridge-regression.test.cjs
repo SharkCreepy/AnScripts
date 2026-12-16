@@ -85,13 +85,15 @@ test("mobile composer detection supports active and provider-specific editor typ
 });
 
 
-test("normal Rustudio tasks use the site's native send path", () => {
+test("normal Rustudio tasks preserve native send and leave the response observer unlocked", () => {
   const start = source.indexOf("async function submitUserMessage(");
   const end = source.indexOf("\n\n  let toolConsole", start);
   const handler = source.slice(start, end);
-  assert.match(handler, /startResponseObserver\(\)/);
-  assert.match(handler, /bypass = true/);
-  assert.match(handler, /setTimeout\(\(\) => \{ bypass = false; \}, 0\)/);
+  const nativePath = handler.slice(handler.indexOf("// The connection bootstrap already taught"));
+  assert.match(nativePath, /busy = false/);
+  assert.match(nativePath, /startResponseObserver\(\)/);
+  assert.doesNotMatch(nativePath, /preventDefault|stopImmediatePropagation|bypass = true/);
+  assert.match(handler, /if \(event\) \{ event\.preventDefault\(\); event\.stopImmediatePropagation\(\); \}/);
   assert.doesNotMatch(handler, /await submitPrompt\(enriched/);
 });
 
