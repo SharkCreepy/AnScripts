@@ -11,6 +11,10 @@
     "https://*.qwen.ai/*",
     "https://deepseek.com/*",
     "https://*.deepseek.com/*",
+    "https://qwen.ai/*",
+    "https://*.qwen.ai/*",
+    "https://deepseek.com/*",
+    "https://*.deepseek.com/*",
     "https://*/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
@@ -26,6 +30,10 @@
       "matches": [
         "https://www.meta.ai/*",
         "https://meta.ai/*",
+        "https://qwen.ai/*",
+        "https://*.qwen.ai/*",
+        "https://deepseek.com/*",
+        "https://*.deepseek.com/*",
         "https://qwen.ai/*",
         "https://*.qwen.ai/*",
         "https://deepseek.com/*",
