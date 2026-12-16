@@ -13,8 +13,9 @@ async function rpc(endpoint, token, payload, sessionId) {
   if (!body) return {result:{},sessionId:sid};
   let parsed;
   if ((response.headers.get("content-type")||"").includes("text/event-stream")) {
-    const data=body.split("\n").filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trim()).join("\n");
-    parsed=data?JSON.parse(data):{};
+    const events=body.split(/\r?\n\r?\n/),messages=[];
+    for(const event of events){const data=event.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trim()).join("\n");if(!data||data==="[DONE]")continue;try{messages.push(JSON.parse(data));}catch(_){}}
+    parsed=messages.find(item=>item&&(item.id===payload.id||item.result||item.error))||messages[messages.length-1]||{};
   } else parsed=JSON.parse(body);
   if (parsed.error) throw new Error(parsed.error.message||"MCP request failed");
   return {result:parsed.result||parsed,sessionId:sid};
@@ -27,12 +28,14 @@ function validConversationId(value) {
 async function initializeMcp(endpoint,token) {
   const init=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"initialize",params:{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"Rustudio Meta AI Extension",version:"0.3.5"}}});
   const sessionId=init.sessionId;
-  const headers={"Content-Type":"application/json"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
-  await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
-  const listed=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"tools/list",params:{}},sessionId);
-  const tools=listed.result.tools||[];
+  const headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream"}; if(token)headers.Authorization="Bearer "+token; if(sessionId)headers["Mcp-Session-Id"]=sessionId;
+  const initializedResponse=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
+  if(!initializedResponse.ok)throw new Error("Rustudio MCP initialization notification failed with HTTP "+initializedResponse.status);
+  let cursor, activeSession=sessionId;
+  const tools=[], seenCursors=new Set();
+  for(let page=0;page<100;page++){const listed=await rpc(endpoint,token,{jsonrpc:"2.0",id:++mcpRequestId,method:"tools/list",params:cursor?{cursor}:{}},activeSession);activeSession=listed.sessionId||activeSession;tools.push(...(listed.result?.tools||[]));const next=listed.result?.nextCursor;if(!next)break;if(seenCursors.has(next))throw new Error("Rustudio MCP repeated a tools/list pagination cursor.");seenCursors.add(next);cursor=next;if(page===99)throw new Error("Rustudio MCP tool catalogue exceeded 100 pages.");}
   if(!tools.length)throw new Error("Connected, but Rustudio returned no MCP tools.");
-  return {sessionId:listed.sessionId||sessionId,tools};
+  return {sessionId:activeSession,tools:[...new Map(tools.map(tool=>[tool.name,tool])).values()]};
 }
 
 async function getGlobalSettings() {
@@ -142,7 +145,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
       }
       const {settings,catalog} = await getGlobalSettings();
-      return {connected:!!settings?.endpoint,configured:!!settings?.endpoint,toolCount:catalog.length,tools:catalog,sessionInfo};
+      return {connected:!!settings?.endpoint,configured:!!settings?.endpoint,toolCount:catalog.length,tools:catalog,sessionInfo:null};
     })();
   } else if (message.type === "RUSTUDIO_MCP_DISCONNECT") {
     task = (async () => {
