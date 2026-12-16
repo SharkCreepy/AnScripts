@@ -146,7 +146,9 @@
     #rustudio-chat-status,#rustudio-tool-launcher,#rustudio-tool-console,#rustudio-tool-console *{animation:none!important;transition:none!important}
   }
 
-  `;\n\n  document.documentElement.appendChild(style);
+  `;
+
+  document.documentElement.appendChild(style);
 
   function highlightRustudioJsonBlocks(root=document) {
     const blocks=root.querySelectorAll ? root.querySelectorAll("pre, [role='presentation']") : [];
