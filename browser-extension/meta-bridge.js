@@ -658,9 +658,14 @@
     // controlled composer has been consumed or generation has started.
     if (handoffVisibleOutsideComposer(value)) return true;
     const pair = findMetaComposerPair();
-    const currentText = metaComposerText(pair).trim();
-    if (beforeText.trim() !== String(value).trim() && currentText !== beforeText.trim() &&
-        currentText !== String(value).trim()) return true;
+    const visibleText = pair.visibleEditor
+      ? (pair.visibleEditor.innerText || pair.visibleEditor.textContent || "").trim()
+      : "";
+    const mirroredText = pair.textarea ? pair.textarea.value.trim() : "";
+    // Prefer the visible Lexical editor; the hidden React mirror can lag behind
+    // after Meta consumes a message on mobile.
+    if (visibleText !== String(value).trim()) return true;
+    if (!pair.visibleEditor && mirroredText !== String(value).trim()) return true;
     const stop = document.querySelector('[data-testid="composer-stop-button"]');
     if (stop && stop.isConnected && stop.getBoundingClientRect().width > 0) return true;
     const send = document.querySelector('[data-testid="composer-send-button"]');
