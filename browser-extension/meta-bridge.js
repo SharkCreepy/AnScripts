@@ -679,8 +679,9 @@
       setMetaComposerText(pair, value);
       const ready = await waitForMeta(() => {
         const button = document.querySelector('[data-testid="composer-send-button"]');
+        const stopButton = document.querySelector('[data-testid="composer-stop-button"]');
         return !!button && button.isConnected && !button.disabled &&
-          button.getAttribute("aria-disabled") !== "true";
+          button.getAttribute("aria-disabled") !== "true" && !stopButton;
       }, 30000);
       if (!ready) throw new Error("Meta AI send button did not become enabled within 30 seconds.");
 
