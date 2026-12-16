@@ -495,29 +495,51 @@
     el.dispatchEvent(new Event("change", {bubbles:true}));
   }
 
-  function sendButton(form) {
-    const find = root => {
-      if (!root) return null;
+  function sendButton(form, composer = null) {
+    const roots = [];
+    if (form) roots.push(form);
+    // Meta AI mobile sometimes renders an icon-only send control outside the
+    // form and without aria-label/data-testid. Search only the composer region
+    // before considering page-wide labelled controls.
+    let region = composer;
+    for (let depth = 0; region && depth < 5; depth++, region = region.parentElement) {
+      if (region.querySelectorAll) roots.push(region);
+      if (region === form) break;
+    }
+    roots.push(document);
+    const seen = new Set();
+    for (const root of roots) {
+      if (!root || !root.querySelectorAll) continue;
       const candidates = Array.from(root.querySelectorAll(
-        'button,[role="button"],[data-testid*="send"],[data-testid*="submit"]'
+        'button,[role="button"],input[type="submit"],[data-testid*="send"],[data-testid*="submit"]'
       ));
       const scored = candidates.map((el,index) => {
+        if (seen.has(el)) return null;
+        seen.add(el);
         const label = [el.getAttribute("aria-label"),el.getAttribute("title"),
-          el.getAttribute("data-testid"),el.innerText,el.textContent].filter(Boolean).join(" ").toLowerCase();
-        if (!/send|submit|message/.test(label) || /stop|cancel|voice|attach|upload/.test(label) ||
+          el.getAttribute("data-testid"),el.getAttribute("type"),el.innerText,el.textContent].filter(Boolean).join(" ").toLowerCase();
+        if (/stop|cancel|voice|attach|upload|microphone|record/.test(label) ||
             el.matches(':disabled,[aria-disabled="true"]') || isRustudioUI(el)) return null;
         const rect = el.getBoundingClientRect();
         let score = 0;
-        if (/send/.test(label)) score += 100;
-        if (/submit/.test(label)) score += 60;
-        if (/data-testid/.test(label)) score += 20;
-        if (rect.width > 0 && rect.height > 0) score += 10;
-        if (el.closest("form") === form && form) score += 30;
+        if (/send/.test(label)) score += 160;
+        if (/submit/.test(label) || el.getAttribute("type")==="submit") score += 100;
+        if (/data-testid/.test(label)) score += 25;
+        if (el.closest("form") === form && form) score += 45;
+        if (composer && (el.parentElement === composer.parentElement ||
+            el.parentElement?.parentElement === composer.parentElement)) score += 35;
+        // An unlabeled icon button is only eligible inside the composer region
+        // or the exact form containing the editor, never as a page-wide guess.
+        const local = (form && root === form) || roots.indexOf(root) > 0 && root !== document;
+        if (!/send|submit|message/.test(label) && !local) return null;
+        if (!/send|submit|message/.test(label) && !el.querySelector("svg")) return null;
+        if (rect.width > 0 && rect.height > 0) score += 15;
+        if (root !== document) score += 20;
         return {el,score,index};
       }).filter(Boolean).sort((a,b)=>b.score-a.score || b.index-a.index);
-      return scored[0]?.el || null;
-    };
-    return find(form) || find(document);
+      if (scored.length) return scored[0].el;
+    }
+    return null;
   }
 
   let handoffInFlight = false;
@@ -605,7 +627,7 @@
       recordExecutionEvent("result handoff",platformName,"waiting","Protocol text is in the composer; checking the send control.");
       let button = null;
       for (let attempt = 0; attempt < 8; attempt++) {
-        button = sendButton(form);
+        button = sendButton(form,composer);
         if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") break;
         await waitForHandoff(150);
       }
