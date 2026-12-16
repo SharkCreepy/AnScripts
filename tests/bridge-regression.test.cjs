@@ -50,7 +50,7 @@ test("duplicate tool calls share an in-flight MCP operation", () => {
 test("connection bootstraps once per chat and ordinary messages are not rewritten", () => {
   assert.match(source, /async function ensureProtocolBootstrap\(\)/);
   assert.match(source, /bootstrappedConversations\.has\(conversationId\)/);
-  assert.match(source, /await submitPrompt\(buildConnectionBootstrap\(\)\)/);
+  assert.match(source, /await submitPrompt\(buildConnectionBootstrap\(\), "", null, \{allowFocusedEmpty:true\}\)/);
   assert.match(source, /The connection bootstrap already taught this chat how to call Rustudio/);
   assert.doesNotMatch(source, /const enriched = "\\[RUSTUDIO_TASK_JSON\\]/);
   assert.match(source, /const MAX_PROTOCOL_CHARS = 6800/);
@@ -93,4 +93,11 @@ test("normal Rustudio tasks use the site's native send path", () => {
   assert.match(handler, /bypass = true/);
   assert.match(handler, /setTimeout\(\(\) => \{ bypass = false; \}, 0\)/);
   assert.doesNotMatch(handler, /await submitPrompt\(enriched/);
+});
+
+
+test("one-time bootstrap may use an empty focused composer but never a non-empty draft", () => {
+  assert.match(source, /options\.allowFocusedEmpty/);
+  assert.match(source, /draftBeforeHandoff\.trim\(\) !== expected/);
+  assert.match(source, /allowFocusedEmpty:true/);
 });
