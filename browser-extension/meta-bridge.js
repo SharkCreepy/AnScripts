@@ -72,7 +72,7 @@
   `;
 
 
-  /* Final layout pass: predictable sizing, safe-area support, no overflow. */
+  style.textContent += `\n  /* Final layout pass: predictable sizing, safe-area support, no overflow. */
   #rustudio-chat-status{
     position:fixed!important;display:inline-flex!important;width:max-content!important;
     max-width:min(260px,calc(100vw - 24px))!important;min-height:32px!important;
@@ -146,7 +146,7 @@
     #rustudio-chat-status,#rustudio-tool-launcher,#rustudio-tool-console,#rustudio-tool-console *{animation:none!important;transition:none!important}
   }
 
-  document.documentElement.appendChild(style);
+  `;\n\n  document.documentElement.appendChild(style);
 
   function highlightRustudioJsonBlocks(root=document) {
     const blocks=root.querySelectorAll ? root.querySelectorAll("pre, [role='presentation']") : [];
