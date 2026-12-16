@@ -79,6 +79,55 @@
       positionPanel();
     }
   }
+  const bootstrappedConversations = new Set();
+
+  function buildConnectionBootstrap() {
+    const envelope = {
+      protocol:"rustudio-bridge",
+      version:1,
+      action:"connect",
+      connected:true,
+      sessionInfo:sessionInfo,
+      toolDirectory:(window.__rustudioTools || []).map(tool=>({
+        name:tool.name,
+        description:tool.description || "",
+        inputSchema:tool.inputSchema || {type:"object",properties:{}},
+        annotations:tool.annotations || {}
+      }))
+    };
+    return [
+      "RUSTUDIO BRIDGE — AUTOMATIC CONNECTION HANDSHAKE",
+      "The browser extension has connected to the user's live Rustudio MCP server for THIS Meta AI conversation.",
+      "This message is the bridge bootstrap. The JSON below is actual connection context supplied by the extension, not a request for you to write JSON and not game configuration.",
+      "You can use the listed tools through the browser extension. You do not need native Meta AI tools or a separate Rustudio integration.",
+      "When the user asks for a Roblox Studio task, issue the exact rustudio-bridge JSON tool request in your assistant reply. The extension executes it and sends the real result back into this conversation.",
+      "Do not tell the user to paste protocol JSON, copy results, or connect a native tool. Do not claim you are disconnected while connected:true is supplied below.",
+      "For unrelated questions, answer normally. For Studio work, inspect before editing, use only listed tools and their exact schemas, and verify changes with actual tool results.",
+      JSON.stringify({rustudio:envelope})
+    ].join("\n\n");
+  }
+
+  async function ensureProtocolBootstrap() {
+    if (!connected || !conversationId || bootstrappedConversations.has(conversationId)) return;
+    // Wait briefly for Meta AI's composer to mount after SPA navigation.
+    let composer = findComposer();
+    for (let attempt=0; !composer && attempt<20; attempt++) {
+      await new Promise(resolve=>setTimeout(resolve,250));
+      composer=findComposer();
+    }
+    if (!composer || !connected || bootstrappedConversations.has(conversationId)) return;
+    const targetConversation = conversationId;
+    bootstrappedConversations.add(targetConversation);
+    try {
+      setStatus("Sending Rustudio protocol to this chat…");
+      await submitPrompt(buildConnectionBootstrap());
+      setStatus("Rustudio connected · protocol sent");
+    } catch(error) {
+      bootstrappedConversations.delete(targetConversation);
+      setStatus("Protocol injection failed: "+(error.message||"unknown error"));
+    }
+  }
+
   async function connectCurrentConversation() {
     const button=panel.querySelector('[data-connect]');
     const endpoint=panel.querySelector('[data-endpoint]').value.trim();
@@ -89,8 +138,10 @@
       if(!result?.ok) throw new Error(result?.error||"Connection failed.");
       panel.dataset.open="false";
       await refreshStatus();
-      if(conversationId) setStatus("Rustudio connected · this chat");
-      else setStatus("Rustudio ready · any chat");
+      await ensureProtocolBootstrap();
+      if(conversationId && bootstrappedConversations.has(conversationId)) setStatus("Rustudio connected · protocol sent");
+      else if(conversationId) setStatus("Rustudio connected · waiting for chat composer");
+      else setStatus("Rustudio ready · open a chat to inject protocol");
     } catch(error) {
       panel.querySelector('[data-error]').textContent=error.message||"Connection failed.";
     } finally { button.disabled=false; button.textContent="Connect Rustudio"; }
@@ -780,13 +831,14 @@
   window.addEventListener("resize",()=>{positionStatus();positionPanel();},{passive:true});
   window.addEventListener("scroll",positionStatus,{passive:true,capture:true});
   conversationId=readConversationId();
-  refreshStatus();
+  refreshStatus().then(()=>ensureProtocolBootstrap());
   setInterval(()=>{
     const next=readConversationId();
     if(next!==conversationId) {
       conversationId=next; resetConversationState();
       if(panel) panel.dataset.open="false";
-      refreshStatus();
+      bootstrappedConversations.delete(next);
+      refreshStatus().then(()=>ensureProtocolBootstrap());
     }
   },800);
   setInterval(refreshStatus,15000);
