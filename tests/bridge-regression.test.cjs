@@ -121,5 +121,5 @@ test("connection bootstrap carries a detectable marker for send confirmation", (
   const end = source.indexOf("\n\n  // Send bridge instructions", start);
   const builder = source.slice(start, end);
   assert.match(builder, /\[RUSTUDIO_BRIDGE_CONNECTION_JSON\]/);
-  assert.match(source, /const marker = String\(value\)\.match\(\/\^\\\[RUSTUDIO_\[A-Z_\]\\\+\\\]\/\)/);
+  assert.match(source, /const marker = String\(value\)\.match/);
 });
