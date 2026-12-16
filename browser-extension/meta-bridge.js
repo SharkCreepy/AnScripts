@@ -320,16 +320,85 @@
     return (form && find(form)) || find(document);
   }
 
+  let handoffInFlight = false;
+  const waitForHandoff = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function handoffVisibleOutsideComposer(value) {
+    const marker = String(value).match(/^\\[RUSTUDIO_[A-Z_]+\\]/)?.[0];
+    if (!marker) return false;
+    const candidates = document.querySelectorAll(
+      '[data-message-author-role="user"],[data-testid*="message"],[role="article"],[dir="auto"]'
+    );
+    for (let i = Math.max(0, candidates.length - 80); i < candidates.length; i++) {
+      const node = candidates[i];
+      if (!node || !node.isConnected || node.closest("#rustudio-chat-status,#rustudio-chat-panel") ||
+          node.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
+      const text = node.innerText || node.textContent || "";
+      if (text.includes(marker) && !node.querySelector('[contenteditable="true"],textarea,[role="textbox"]')) return true;
+    }
+    return false;
+  }
+
   async function submitPrompt(value) {
-    const composer = findComposer();
-    if (!composer) throw new Error("Meta AI message box was not found.");
-    const form = composer.closest("form");
-    writeComposer(composer, value);
+    if (handoffInFlight) throw new Error("A previous Meta AI handoff is still being checked. No duplicate was sent.");
+    handoffInFlight = true;
     bypass = true;
-    const button = sendButton(form);
-    if (button) button.click();
-    else composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true}));
-    setTimeout(() => { bypass = false; }, 1200);
+    let accepted = false;
+    try {
+      const composer = findComposer();
+      if (!composer) throw new Error("Meta AI message box was not found.");
+      const form = composer.closest("form");
+      const originalText = readComposer(composer);
+      recordExecutionEvent("result handoff","Meta AI","running","Preparing protocol message for the chat composer.");
+      writeComposer(composer, value);
+
+      // React-controlled editors can reject programmatic insertion. Verify the
+      // actual editor state before attempting to send anything.
+      if (readComposer(composer).trim() !== String(value).trim()) {
+        throw new Error("Meta AI composer did not retain the protocol message; nothing was sent.");
+      }
+      recordExecutionEvent("result handoff","Meta AI","waiting","Protocol text is in the composer; checking the send control.");
+      let button = null;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        button = sendButton(form);
+        if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") break;
+        await waitForHandoff(150);
+      }
+      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
+        button.click();
+      } else {
+        composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
+        composer.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
+      }
+
+      // Never resend automatically: a timeout can mean the UI accepted the
+      // message but has not yet cleared its editor. Confirm using independent
+      // signs of acceptance, then leave uncertain deliveries visible to user.
+      const deadline = Date.now() + 5500;
+      while (Date.now() < deadline) {
+        const currentComposer = findComposer();
+        const currentText = currentComposer ? readComposer(currentComposer).trim() : "";
+        const composerCleared = !!currentComposer && currentText !== String(value).trim() &&
+          currentText !== String(originalText).trim();
+        if (composerCleared || handoffVisibleOutsideComposer(value)) {
+          accepted = true;
+          break;
+        }
+        await waitForHandoff(200);
+      }
+      if (!accepted) {
+        recordExecutionEvent("result handoff","Meta AI","waiting","Send was attempted, but the page did not confirm acceptance. The message was not resent to avoid duplicates.");
+        throw new Error("Meta AI send status is uncertain. Check the chat before retrying; the Rustudio result remains in the extension console.");
+      }
+      recordExecutionEvent("result handoff","Meta AI","success","Meta AI chat accepted the protocol message.");
+      return {accepted:true};
+    } catch (error) {
+      if (!accepted) recordExecutionEvent("result handoff","Meta AI","error",error.message || String(error));
+      throw error;
+    } finally {
+      handoffInFlight = false;
+      setTimeout(() => { bypass = false; }, 350);
+    }
   }
 
   function isApproval(text) {
