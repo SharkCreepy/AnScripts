@@ -220,3 +220,14 @@ test("Meta AI standalone textarea falls back to Enter when send click does not s
   assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keypress",enterInit\)\)/);
   assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keyup",enterInit\)\)/);
 });
+
+test("native textarea handoff uses browser editing pipeline before React value-setter fallback", () => {
+  const start = source.indexOf("function writeComposer(");
+  const end = source.indexOf("\n\n  function sendButton(", start);
+  const writer = source.slice(start, end);
+  assert.match(writer, /document\.execCommand\("insertText", false, target\)/);
+  assert.match(writer, /el\.setSelectionRange\(0, length\)/);
+  assert.match(writer, /new InputEvent\("beforeinput"/);
+  assert.match(writer, /new InputEvent\("input"/);
+  assert.ok(writer.indexOf("document.execCommand") < writer.indexOf("Object.getOwnPropertyDescriptor(proto, \"value\")"));
+});
