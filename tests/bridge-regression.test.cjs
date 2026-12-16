@@ -1,0 +1,49 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const source = fs.readFileSync("browser-extension/meta-bridge.js", "utf8");
+
+function extractFunction(name, nextName) {
+  const start = source.indexOf("  function " + name + "(");
+  const end = source.indexOf("  function " + nextName + "(", start + 1);
+  assert.notEqual(start, -1, name + " exists");
+  assert.notEqual(end, -1, nextName + " exists");
+  return source.slice(start, end).trim();
+}
+
+test("protocol parser accepts plain and fenced bridge JSON", () => {
+  const parse = vm.runInNewContext("(" + extractFunction("parseJsonReply", "stringifyLimited") + ")");
+  const plain = parse('{"rustudio":{"version":1,"action":"done","message":"ok"}}');
+  assert.equal(plain.action, "done");
+  const fenced = parse('Here is the result:\n```json\n{"rustudio":{"action":"call_tool","tool":"get_tree","arguments":{}}}\n```');
+  assert.equal(fenced.action, "call_tool");
+  assert.equal(fenced.tool, "get_tree");
+});
+
+test("parser ignores unrelated JSON and handles braces inside strings", () => {
+  const parse = vm.runInNewContext("(" + extractFunction("parseJsonReply", "stringifyLimited") + ")");
+  assert.equal(parse('{"other":{"value":1}}'), null);
+  const parsed = parse('prefix {"rustudio":{"action":"done","message":"literal } brace"}} suffix');
+  assert.equal(parsed.message, "literal } brace");
+});
+
+test("task execution has correlation and streamed-response stability guards", () => {
+  assert.match(source, /activeRequestId=makeConversationUuid\(\)/);
+  assert.match(source, /payload\.requestId!==activeRequestId/);
+  assert.match(source, /lastCandidateAt/);
+  assert.match(source, /Date\.now\(\)-lastCandidateAt<700/);
+});
+
+test("duplicate tool calls share an in-flight MCP operation", () => {
+  assert.match(source, /const inFlightCalls = new Map\(\)/);
+  assert.match(source, /if \(inFlightCalls\.has\(callKey\)\)/);
+  assert.match(source, /inFlightCalls\.set\(callKey,operation\)/);
+});
+
+test("connection does not inject a protocol and handoffs stay bounded", () => {
+  assert.match(source, /async function ensureProtocolBootstrap\(\)\s*\{\s*return;/);
+  assert.match(source, /const MAX_PROTOCOL_CHARS = 6800/);
+  assert.match(source, /value\.length > MAX_PROTOCOL_CHARS/);
+});
