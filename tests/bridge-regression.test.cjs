@@ -160,3 +160,14 @@ test("Meta AI tool-call dialect normalizes args and params", () => {
   assert.equal(paramsCall.tool,"get_source");
   assert.deepEqual(JSON.parse(JSON.stringify(paramsCall.arguments)),{path:"game.ServerScriptService.Script"});
 });
+
+test("handoff confirmation scans unlabelled mobile chat messages without trusting the composer", () => {
+  const start = source.indexOf("function handoffVisibleOutsideComposer(");
+  const end = source.indexOf("\n\n  async function submitPrompt(", start);
+  const helper = source.slice(start, end);
+  assert.match(helper, /document\.body\.querySelectorAll\("\*"\)/);
+  assert.match(helper, /node\.closest\('textarea,input,\[contenteditable=/);
+  assert.match(helper, /isRustudioUI\(node\)/);
+  assert.match(helper, /candidates\.length - 1400/);
+  assert.doesNotMatch(helper, /\[data-message-author-role="user"\]/);
+});
