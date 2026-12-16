@@ -571,8 +571,44 @@
   function taskNeedsRustudio(text) {
     const value=String(text||"").toLowerCase();
     const studioTerms=/\b(roblox|studio|luau|script|scripts|serverstorage|serverscriptservice|replicatedstorage|workspace|explorer|instance|datamodel|place|experience|game)\b/.test(value);
-    const actionTerms=/\b(search|find|look up|locate|inspect|read|open|show|list|check|analy[sz]e|debug|fix|edit|change|update|rewrite|create|add|remove|delete|rename|move|publish|run|execute|test|verify|tree|grep)\b/.test(value);
+    const actionTerms=/\b(search|find|look up|locate|inspect|read|open|show|list|check|analy[sz]e|debug|fix|edit|change|update|rewrite|create|add|remove|delete|rename|move|publish|run|execute|test|verify|tree|grep|build|make|implement)\b/.test(value);
     return studioTerms && actionTerms;
+  }
+
+  function looksLikeToolRefusal(text) {
+    const value=String(text||"");
+    return /\b(can't|cannot|do not|don't|not able|unable|not connected|not doing|doesn't connect|does not connect|won't)\b.{0,220}\b(studio|rustudio|bridge|tool|json|access|run|execute|connect|chat)\b/i.test(value) ||
+      /\b(pasting (it|that|this) again|no external .*bridge|not actually connected|can't run tools)\b/i.test(value);
+  }
+
+  function makeReadOnlyFallbackPlan(task, tools) {
+    const value=String(task||"");
+    const pathMatch=value.match(/\b(game(?:\.[A-Za-z0-9_$]+)+)\b/i);
+    const wantsSource=/\b(source|script source|read the code|get_source)\b/i.test(value);
+    const toolName=wantsSource && pathMatch ? "get_source" : "get_tree";
+    const tool=tools.find(item=>item.name===toolName);
+    if (!tool || !["get_tree","get_source"].includes(tool.name)) return null;
+    if (tool.annotations?.destructiveHint===true || tool.annotations?.readOnlyHint===false) return null;
+    if (tool.name==="get_source" && !pathMatch) return null;
+    const schema=tool.inputSchema||{type:"object",properties:{}};
+    const properties=schema.properties||{};
+    const args={};
+    const pathKey=["path","instance_path","target_path","root"].find(key=>properties[key]);
+    if (pathKey) args[pathKey]=pathMatch ? pathMatch[1] : "game";
+    for (const key of schema.required||[]) {
+      if (Object.prototype.hasOwnProperty.call(args,key)) continue;
+      const prop=properties[key]||{};
+      if (prop.default!==undefined) args[key]=prop.default;
+      else if (prop.type==="boolean") args[key]=false;
+      else if (prop.type==="integer"||prop.type==="number") args[key]=0;
+      else if (prop.type==="array") args[key]=[];
+      else if (prop.type==="object") args[key]={};
+      else return null;
+    }
+    if (!Object.keys(args).length && (schema.required||[]).length) return null;
+    if (properties.depth && !("depth" in args)) args.depth=64;
+    if (properties.limit && !("limit" in args)) args.limit=2000;
+    return {tool:tool.name,arguments:args,path:pathMatch?.[1]||"game"};
   }
 
   let assistantInspectTimer = null;
@@ -651,12 +687,12 @@
     // an explicit tool-access refusal. Meta AI mobile often nests the actual
     // assistant text inside a later generic container, so the final DOM node
     // is not necessarily the assistant's complete response.
-    const refusalPattern = /\b(no|don't|do not|cannot|can't)\b.{0,160}\b((Rustudio\s+)?(bridge\s+)?tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,120}\b(available|connected|access|call|use|run|execute|in this chat)\b/i;
-    const refusalPattern2 = /\b(no|don't|do not|cannot|can't)\b.{0,140}\b(have|see|access|run|execute|connected|available)\b.{0,80}\b(Rustudio\s+)?(bridge\s+)?tools?\b/i;
+    const refusalPattern = /\\b(no|don't|do not|cannot|can't)\\b.{0,160}\\b((Rustudio\\s+)?(bridge\\s+)?tools?|get_tree|grep_scripts|searchscript|script_search)\\b.{0,120}\\b(available|connected|access|call|use|run|execute|in this chat)\\b/i;
+    const refusalPattern2 = /\\b(no|don't|do not|cannot|can't)\\b.{0,140}\\b(have|see|access|run|execute|connected|available)\\b.{0,80}\\b(Rustudio\\s+)?(bridge\\s+)?tools?\\b/i;
     for (let i = nodes.length - 1; i >= Math.max(0, nodes.length - 80); i--) {
       const candidate = nodes[i];
       const candidateText = (candidate.innerText || candidate.textContent || "").trim();
-      if (candidateText && (parseJsonReply(candidateText) || refusalPattern.test(candidateText) || refusalPattern2.test(candidateText))) {
+      if (candidateText && (parseJsonReply(candidateText) || refusalPattern.test(candidateText) || refusalPattern2.test(candidateText) || looksLikeToolRefusal(candidateText))) {
         node = candidate;
         raw = candidateText;
         break;
@@ -668,39 +704,35 @@
       // A common failure mode is Meta AI replying that it has no tools even
       // though this content script has loaded the Rustudio catalog. Retry once
       // with a shorter, explicit hand-off; never loop or claim the tools ran.
-      const refusal = /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(tools?|get_tree|grep_scripts|searchscript|script_search)\b.{0,100}\b(available|connected|access|call|use)\b/i.test(raw) ||
-        /\b(no|don't|do not|cannot|can't)\b.{0,100}\b(connected|available)\b.{0,60}\b(tools?|Rustudio)\b/i.test(raw);
+      const refusal = looksLikeToolRefusal(raw) ||
+        /\\b(no|don't|do not|cannot|can't)\\b.{0,100}\\b(tools?|get_tree|grep_scripts|searchscript|script_search)\\b.{0,100}\\b(available|connected|access|call|use)\\b/i.test(raw);
       const needsTools = taskNeedsRustudio(activeTask);
       if ((!refusal && !needsTools) || !connected || !(window.__rustudioTools || []).length) return;
       if (protocolRetryUsed) { setStatus(needsTools ? "Meta AI did not use Rustudio tools" : "Rustudio ready"); return; }
 
-      // If Meta AI refuses to emit a tool request, dispatch narrowly scoped
-      // read operations directly from the user's explicit task. This avoids
-      // depending on the model pretending it has native tools. Only exact
-      // read tools and an explicit game.* path are eligible here.
-      const explicitPath = activeTask.match(/\b(game\.[A-Za-z0-9_$.]+)\b/i);
-      const wantsSource = /\b(source|script|code|get_source)\b/i.test(activeTask);
-      const directReadName = wantsSource ? "get_source" : "get_tree";
-      const directReadTool = (window.__rustudioTools || []).find(t => t.name === directReadName);
-      if (explicitPath && directReadTool && !executedCalls.has(directReadName+":"+JSON.stringify({path:explicitPath[1]}))) {
+      // If Meta AI refuses or fails to emit a tool request, perform a bounded
+      // read-only inspection locally. Never select a write-capable tool here.
+      const readPlan = makeReadOnlyFallbackPlan(activeTask, window.__rustudioTools || []);
+      if (readPlan && !executedCalls.has(readPlan.tool+":"+JSON.stringify(readPlan.arguments))) {
         lastProcessed = raw;
         protocolRetryUsed = true;
         observerLock = true;
         node.style.display = "none";
         try {
-          const args = {path:explicitPath[1]};
-          const schemaError = validateAgainstSchema(args, directReadTool.inputSchema || {type:"object"}, "arguments");
-          if (schemaError) throw new Error(directReadName+" schema mismatch: "+schemaError);
-          setStatus("Rustudio reading "+explicitPath[1]+"…");
-          const outcome = await executeTool({tool:directReadName,arguments:args});
-          const resultEnvelope = {rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:directReadName,...outcome}]}};
-          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n"+JSON.stringify(resultEnvelope)+
-            "\nInterpret this actual Rustudio result and answer the user's original request. Do not ask the user to paste the result.");
-        } catch (e) {
-          node.style.display = "";
-          node.textContent = "Rustudio bridge could not execute the read request: "+e.message;
+          const info=(window.__rustudioTools||[]).find(t=>t.name===readPlan.tool);
+          const schemaError=validateAgainstSchema(readPlan.arguments,info?.inputSchema||{type:"object"},"arguments");
+          if(schemaError) throw new Error(readPlan.tool+" schema mismatch: "+schemaError);
+          setStatus("Rustudio reading "+readPlan.path+"…");
+          const outcome=await executeTool(readPlan);
+          const envelope={rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:[{tool:readPlan.tool,...outcome}]}};
+          await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n"+JSON.stringify(envelope)+
+            "\\nThese are actual results from the connected Roblox Studio. Interpret them and continue the user's original task. Do not claim you lack Studio access or ask the user to paste results.");
+          setStatus(outcome.ok ? "Rustudio inspection completed" : "Rustudio inspection failed");
+        } catch(e) {
+          node.style.display="";
+          node.textContent="Rustudio bridge could not execute the read request: "+e.message;
           setStatus("Rustudio error");
-        } finally { observerLock = false; }
+        } finally { observerLock=false; }
         return;
       }
 
