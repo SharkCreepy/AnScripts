@@ -449,9 +449,9 @@
         }))
       };
       setStatus(connected ? "Sending Studio session to Meta AI…" : "Rustudio connection unavailable");
-      await submitPrompt("[RUSTUDIO_BRIDGE_CONNECTION_JSON]\\n" +
+      await submitPrompt("[RUSTUDIO_BRIDGE_CONNECTION_JSON]\n" +
         JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"connection_result",...connection}}) +
-        "\\nUse this actual connection result. Confirm the bridge status and summarize the supplied Studio session details. Do not claim the session information is unavailable if it is present. If connected is false, report the actual error.");
+        "\nUse this actual connection result. Confirm the bridge status and summarize the supplied Studio session details. Do not claim the session information is unavailable if it is present. If connected is false, report the actual error.");
       return true;
     }
     if (action === "inspect_tools") {
