@@ -692,10 +692,10 @@
       // the page accepted the message but has not yet cleared its editor.
       const deadline = Date.now() + 5500;
       while (Date.now() < deadline) {
-        const currentComposer = findComposer();
-        const currentText = currentComposer ? readComposer(currentComposer).trim() : "";
-        const composerCleared = !!currentComposer && currentText.length === 0;
-        if (composerCleared || handoffVisibleOutsideComposer(value)) {
+        // An empty editor is not proof of delivery: mobile providers can
+        // clear/recreate the textarea for unrelated reasons. Only the exact
+        // protocol marker rendered outside the composer confirms a handoff.
+        if (handoffVisibleOutsideComposer(value)) {
           accepted = true;
           break;
         }
