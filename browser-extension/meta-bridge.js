@@ -595,21 +595,46 @@
   }
 
   function prepareResultsForHandoff(results) {
-    // Preserve full output in the extension console while bounding chat context.
+    // Keep the full payload in the extension console, but cap the entire chat
+    // message so a batch of large MCP results cannot overwhelm Meta AI.
     const perResultLimit = 18000;
+    const totalLimit = 36000;
+    let used = 2;
     return (Array.isArray(results) ? results : []).map(item => {
       if (!item || typeof item !== "object") return {ok:false,error:"Malformed tool result."};
-      if (!item.ok) return {
-        tool:item.tool || "unknown",ok:false,error:String(item.error || "Rustudio tool failed.").slice(0,3000),
-        ...(Array.isArray(item.suggestedTools)&&item.suggestedTools.length?{suggestedTools:item.suggestedTools}:{}),
-        ...(item.schemaHint?{schemaHint:String(item.schemaHint).slice(0,6500)}:{}),
-        ...(item.correction?{correction:String(item.correction).slice(0,600)}:{})
-      };
-      let serialized;
-      try { serialized = JSON.stringify(item.result); }
-      catch (_) { serialized = String(item.result); }
-      if (serialized.length <= perResultLimit) return item;
-      return {tool:item.tool || "unknown",ok:true,resultPreview:serialized.slice(0,perResultLimit),truncated:true,originalCharacters:serialized.length,note:"Result shortened for chat handoff. Full output remains in the Rustudio console. Request a narrower path, range, or query for more detail."};
+      let prepared;
+      if (!item.ok) {
+        prepared = {
+          tool:item.tool || "unknown",ok:false,
+          error:String(item.error || "Rustudio tool failed.").slice(0,1600),
+          ...(Array.isArray(item.suggestedTools)&&item.suggestedTools.length?{suggestedTools:item.suggestedTools.slice(0,3)}:{}),
+          ...(item.schemaHint?{schemaHint:String(item.schemaHint).slice(0,4200)}:{}),
+          ...(item.correction?{correction:String(item.correction).slice(0,500)}:{})
+        };
+      } else {
+        let serialized;
+        try { serialized = JSON.stringify(item.result); }
+        catch (_) { serialized = String(item.result); }
+        prepared = serialized.length <= perResultLimit
+          ? item
+          : {tool:item.tool || "unknown",ok:true,resultPreview:serialized.slice(0,perResultLimit),truncated:true,originalCharacters:serialized.length,note:"Result shortened for chat handoff. Full output remains in the Rustudio console. Request a narrower path, range, or query for more detail."};
+      }
+      const remaining = Math.max(0,totalLimit-used-1);
+      let packed;
+      try { packed=JSON.stringify(prepared); } catch (_) { packed=String(prepared); }
+      if(packed.length>remaining) {
+        if(item.ok) {
+          let serialized;
+          try { serialized=JSON.stringify(item.result); } catch (_) { serialized=String(item.result); }
+          const previewLimit=Math.max(0,remaining-260);
+          prepared={tool:item.tool||"unknown",ok:true,resultPreview:serialized.slice(0,previewLimit),truncated:true,originalCharacters:serialized.length,note:"Batch output shortened to fit the chat handoff. Full output remains in the Rustudio console."};
+        } else {
+          prepared={tool:item.tool||"unknown",ok:false,error:String(item.error||"Rustudio tool failed.").slice(0,Math.max(0,remaining-80)),truncated:true,note:"Diagnostic details shortened to fit the chat handoff; inspect the full error and schema in the Rustudio console."};
+        }
+        try { packed=JSON.stringify(prepared); } catch (_) { packed=String(prepared); }
+      }
+      used += packed.length + 1;
+      return prepared;
     });
   }
 
