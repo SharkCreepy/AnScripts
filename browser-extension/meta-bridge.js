@@ -161,7 +161,7 @@
   }
   function resetConversationState() {
     stopResponseObserver();
-    pendingMutations=[]; recentUserMessages=[]; activeTask=""; executedCalls.clear();
+    pendingMutations=[]; recentUserMessages=[]; activeTask=""; assistantBaseline=new Map(); executedCalls.clear();
     inspectedToolSchemas=new Set(); lastProcessed=""; toolRounds=0; protocolRetryUsed=false; busy=false;
   }
   async function toggleConnectPanel() {
@@ -1149,12 +1149,13 @@
   }
 
   async function submitUserMessage(composer, form, event) {
-    if (busy || bypass || observerLock || handoffInFlight) {
-      if(event && (observerLock || handoffInFlight)) {
+    if (bypass) return;
+    if (busy || observerLock || handoffInFlight) {
+      if(event) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        setStatus("Rustudio is finishing the current tool step. Your message remains in the composer.");
       }
+      setStatus("Rustudio is finishing the current step. Your message remains in the composer.");
       return;
     }
     const userText = readComposer(composer).trim();
