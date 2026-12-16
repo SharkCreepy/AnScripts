@@ -109,7 +109,7 @@ test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", ()
 
 
 test("mobile Meta AI handoff synchronizes React and invokes its Send control", () => {
-  assert.match(source, /function reactPropsFor\(el\)/);
+  assert.match(source, /function reactPropsFor\\(el, handlerName = ""\\)/);
   assert.match(source, /function invokeReactHandler\(el, handlerName\)/);
   assert.match(source, /function findMobileSendButton\(composer\)/);
   const start = source.indexOf("async function submitPrompt(");
@@ -171,6 +171,15 @@ test("handoff confirmation scans unlabelled mobile chat messages without trustin
   assert.match(helper, /isRustudioUI\(node\)/);
   assert.match(helper, /candidates\.length - 1400/);
   assert.doesNotMatch(helper, /\[data-message-author-role="user"\]/);
+});
+
+test("Meta AI mobile React handler lookup walks composer ancestors", () => {
+  const start = source.indexOf("function reactPropsFor(");
+  const end = source.indexOf("function invokeReactHandler(", start);
+  const helper = source.slice(start, end);
+  assert.match(helper, /node = node\.parentElement/);
+  assert.match(helper, /__reactFiber\$/);
+  assert.match(helper, /handlerName/);
 });
 
 test("mobile send discovery targets the live Meta AI Send control", () => {
