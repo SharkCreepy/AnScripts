@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Rustudio AI Bridge",
-  "version": "0.3.16",
+  "version": "0.3.17",
   "description": "Connects supported AI chat sites to a Rustudio MCP session.",
   "permissions": [
     "storage",
