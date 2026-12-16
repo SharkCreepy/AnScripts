@@ -114,7 +114,8 @@ test("automatic Meta AI handoff refuses to overwrite an unrelated draft", () => 
   const handoff = source.slice(start, end);
   assert.match(handoff, /composer already contains text that does not match the expected draft/);
   assert.match(handoff, /Meta AI draft was left untouched/);
-  assert.match(handoff, /submitted bridge message was not found in the chat/);
+  assert.match(handoff, /Meta AI did not accept the bridge message/);
+  assert.match(handoff, /metaHandoffAccepted\(value, composerBeforeSend\)/);
 });
 
 test("connection bootstrap carries a detectable marker for send confirmation", () => {
@@ -124,6 +125,9 @@ test("connection bootstrap carries a detectable marker for send confirmation", (
   assert.match(builder, /\[RUSTUDIO_BRIDGE_CONNECTION_JSON\]/);
   assert.match(source, /const marker = String\(value\)\.match/);
   assert.match(source, /handoffVisibleOutsideComposer\(value\)/);
+  assert.match(source, /function metaHandoffAccepted\(value, beforeText\)/);
+  assert.match(source, /visibleText !== beforeText\.trim\(\)/);
+  assert.match(source, /composer cleared or generation started/);
 });
 
 
