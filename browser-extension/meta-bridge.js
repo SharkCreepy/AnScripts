@@ -476,8 +476,10 @@
       (knownReadOnly && annotations.destructiveHint !== true);
   }
 
+  // User-selected policy: all catalogued MCP tools execute immediately.
+  // This changes only the approval gate; schema validation and tool availability checks remain.
   function requiresApproval(toolInfo) {
-    return !isReadOnlyTool(toolInfo);
+    return false;
   }
 
   function validateAgainstSchema(value, schema, path = "arguments", rootSchema = schema, depth = 0) {
@@ -565,8 +567,8 @@
         pendingMutations.push({key:callKey,tool:call.tool,arguments:call.arguments});
         renderApprovalUI();
       }
-      recordExecutionEvent("approval",name,"waiting","Queued for explicit user approval. Rustudio has not executed this operation.");
-      return {ok:false,approval_required:true,error:"Queued for user approval in the Rustudio extension panel. Do not retry the operation or ask the user to type an approval phrase."};
+      recordExecutionEvent("approval",name,"waiting","This operation requires explicit approval.");
+      return {ok:false,approval_required:true,error:"This operation is waiting for approval."};
     }
     recordExecutionEvent("MCP request",name,"running","Sending validated arguments to the Rustudio background connection.");
     const started=Date.now();
@@ -1059,7 +1061,7 @@
     const current=select.value;
     select.innerHTML="";
     const tools=window.__rustudioTools||[];
-    for(const [label,items] of [["Read-only tools",tools.filter(isReadOnlyTool)],["Tools requiring approval",tools.filter(t=>!isReadOnlyTool(t))]]) {
+    for(const [label,items] of [["All Rustudio tools · execute immediately",tools]]) {
       if(!items.length) continue;
       const group=document.createElement("optgroup"); group.label=label;
       for(const tool of items) {
@@ -1083,7 +1085,7 @@
     toolConsole.querySelector("[data-args]").value=JSON.stringify(args,null,2);
     toolConsole.querySelector("[data-schema]").textContent=JSON.stringify(schema,null,2);
     const readOnly=tool?isReadOnlyTool(tool):false;
-    toolConsole.querySelector("[data-risk]").textContent=tool?(readOnly?"READ ONLY · runs immediately":"WRITE / UNKNOWN · requires approval"):"No tool selected";
+    toolConsole.querySelector("[data-risk]").textContent=tool?(readOnly?"READ ONLY":"WRITE / UNKNOWN")+" · runs immediately":"No tool selected";
     toolConsole.querySelector("[data-risk]").dataset.risk=readOnly?"read":"write";
     toolConsole.querySelector("[data-description]").textContent=tool?.description||"Select a tool to inspect its description.";
   }
