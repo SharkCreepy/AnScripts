@@ -652,6 +652,23 @@
     }
   }
 
+  function metaHandoffAccepted(value, beforeText) {
+    // Meta mobile can render sent messages without retaining the bridge marker
+    // in a searchable text node. The reliable provider signal is that its
+    // controlled composer has been consumed or generation has started.
+    if (handoffVisibleOutsideComposer(value)) return true;
+    const pair = findMetaComposerPair();
+    const currentText = metaComposerText(pair).trim();
+    if (beforeText.trim() !== String(value).trim() && currentText !== beforeText.trim() &&
+        currentText !== String(value).trim()) return true;
+    const stop = document.querySelector('[data-testid="composer-stop-button"]');
+    if (stop && stop.isConnected && stop.getBoundingClientRect().width > 0) return true;
+    const send = document.querySelector('[data-testid="composer-send-button"]');
+    if (send && send.isConnected &&
+        (send.disabled || send.getAttribute("aria-disabled") === "true")) return true;
+    return false;
+  }
+
   async function submitPrompt(value, expectedDraft = "", preferredComposer = null, options = {}) {
     value = String(value == null ? "" : value);
     if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit.");
@@ -691,15 +708,16 @@
       if (!send || send.disabled || send.getAttribute("aria-disabled") === "true") {
         throw new Error("Meta AI send button became unavailable before dispatch.");
       }
+      const composerBeforeSend = metaComposerText(pair);
       send.click();
 
-      const appeared = await waitForMeta(() => handoffVisibleOutsideComposer(value), 15000);
-      if (!appeared) {
-        throw new Error("Meta AI Send was clicked, but the submitted bridge message was not found in the chat. The bridge will not report this handoff as successful.");
+      const accepted = await waitForMeta(() => metaHandoffAccepted(value, composerBeforeSend), 10000);
+      if (!accepted) {
+        throw new Error("Meta AI did not accept the bridge message: its composer did not clear, generation did not start, and no sent message was detected.");
       }
 
       recordExecutionEvent("automatic handoff",platformName,"success",
-        "Meta AI submitted the bridge message: its unique marker appeared in the chat.");
+        "Meta AI accepted the bridge message: the composer cleared or generation started.");
       setStatus("Message sent to Meta AI");
       return {accepted:true,confirmed:true};
     } catch (error) {
