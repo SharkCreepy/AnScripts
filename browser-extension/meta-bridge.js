@@ -666,12 +666,32 @@
       recordExecutionEvent("composer sync",platformName,reactChange?"success":"detected",
         reactChange ? "Native textarea value and Meta AI React onChange were synchronized." :
           "Protocol inserted through native textarea value setter and input/change events.");
-      // Give React a frame to render the enabled action button after its state update.
-      await waitForHandoff(180);
-      composer = findComposer(composer) || composer;
-      const sendButton = findMobileSendButton(composer);
+      // Meta AI mobile updates the controlled composer and enables its icon-only
+      // Send button asynchronously. A single 180ms lookup races that render and
+      // leaves the JSON stranded in the textarea. Re-query the live composer and
+      // Send control until React has committed the enabled state.
+      let sendButton = null;
+      const sendReadyDeadline = Date.now() + 8000;
+      while (Date.now() < sendReadyDeadline) {
+        const liveComposer = findComposer(composer) || findComposer();
+        if (liveComposer) {
+          composer = liveComposer;
+          if (readComposer(composer).trim() === String(value).trim()) {
+            sendButton = findMobileSendButton(composer);
+            if (sendButton && !sendButton.disabled && sendButton.getAttribute("aria-disabled") !== "true") break;
+          } else if (!readComposer(composer).trim()) {
+            // Re-sync only if a provider re-render leaves the composer empty.
+            // Never replace a different draft typed by the user.
+            writeComposer(composer, value);
+            try { invokeReactHandler(composer, "onChange"); } catch (_) {}
+            composer.dispatchEvent(new Event("input", {bubbles:true}));
+            composer.dispatchEvent(new Event("change", {bubbles:true}));
+          }
+        }
+        await waitForHandoff(160);
+      }
       let reactSend = false;
-      if (sendButton) {
+      if (sendButton && !sendButton.disabled && sendButton.getAttribute("aria-disabled") !== "true") {
         try { reactSend = invokeReactHandler(sendButton, "onClick"); } catch (error) {
           recordExecutionEvent("react send",platformName,"error",error.message || String(error));
         }
@@ -680,8 +700,8 @@
         }
       }
       recordExecutionEvent("mobile send",platformName,"running",
-        sendButton ? "Invoked Meta AI's live mobile Send control; verifying delivery." :
-          "No enabled Meta AI Send control was found; waiting for the provider's send control.");
+        sendButton ? "Invoked Meta AI's enabled mobile Send control after waiting for the composer render; verifying delivery." :
+          "Meta AI did not expose an enabled Send control within 8 seconds; waiting for the provider's real Send control.");
       setStatus("Sending Rustudio JSON to Meta AI…");
       const deadline = Date.now() + 90000;
       while (Date.now() < deadline) {
