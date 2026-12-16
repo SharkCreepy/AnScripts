@@ -434,6 +434,26 @@
         arguments: call?.arguments ?? call?.args ?? call?.input ?? {}
       }));
     }
+    // A connect action is a handshake request from the assistant, not a
+    // request to call an MCP tool. Return the already-fetched live session
+    // context into the same Meta AI conversation so the model can confirm it.
+    if (action === "connect") {
+      const connection = {
+        connected: !!connected,
+        sessionInfo: sessionInfo || {available:false,error:"No session information was returned by Rustudio."},
+        toolDirectory: (window.__rustudioTools || []).map(tool => ({
+          name:tool.name,
+          description:tool.description || "",
+          inputSchema:tool.inputSchema || {type:"object",properties:{}},
+          annotations:tool.annotations || {}
+        }))
+      };
+      setStatus(connected ? "Sending Studio session to Meta AI…" : "Rustudio connection unavailable");
+      await submitPrompt("[RUSTUDIO_BRIDGE_CONNECTION_JSON]\\n" +
+        JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"connection_result",...connection}}) +
+        "\\nUse this actual connection result. Confirm the bridge status and summarize the supplied Studio session details. Do not claim the session information is unavailable if it is present. If connected is false, report the actual error.");
+      return true;
+    }
     if (action === "inspect_tools") {
       if (!Array.isArray(requestedTools) || !requestedTools.length) {
         await submitPrompt("[RUSTUDIO PROTOCOL ERROR] inspect_tools must be a non-empty array of exact tool names from the tool directory. Request valid schemas and continue.");
