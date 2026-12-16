@@ -240,3 +240,12 @@ test("handoff success requires the protocol marker in chat, not an empty compose
   assert.match(handoff, /if \(handoffVisibleOutsideComposer\(value\)\) \{\s*accepted = true;/);
   assert.doesNotMatch(handoff, /composerCleared \|\| handoffVisibleOutsideComposer/);
 });
+
+test("React-controlled mobile composer can invoke its real onChange and send onClick handlers", () => {
+  assert.match(source, /function reactPropsFor\(el\)/);
+  assert.match(source, /name\.startsWith\("__reactProps\$"\)/);
+  assert.match(source, /function invokeReactHandler\(el, handlerName\)/);
+  assert.match(source, /invokeReactHandler\(composer, "onChange"\)/);
+  assert.match(source, /invokeReactHandler\(button, "onClick"\)/);
+  assert.match(source, /button\.click -> react\.onClick/);
+});
