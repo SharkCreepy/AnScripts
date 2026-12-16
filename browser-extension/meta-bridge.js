@@ -743,6 +743,25 @@
       '[role="main"] [class*="message"]'
     ];
     const found = new Set();
+
+    // Meta AI mobile has shipped response layouts that do not expose stable
+    // assistant/message attributes. Search a bounded set of recent text
+    // containers for the actual bridge envelope before relying on selectors.
+    // This is only called while a Rustudio task is active (observer/poll path).
+    try {
+      const protocolNodes = document.querySelectorAll('p,pre,code,div,span,article,section');
+      for (let i = Math.max(0, protocolNodes.length - 900); i < protocolNodes.length; i++) {
+        const el = protocolNodes[i];
+        if (!el || !el.isConnected || status.contains(el) || isRustudioUI(el) ||
+            el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
+        const text = (el.innerText || el.textContent || "").trim();
+        if (text.length < 20 || text.length > 30000 || !text.includes('"rustudio"') ||
+            !parseJsonReply(text)) continue;
+        const userBubble = el.closest('[data-message-author-role="user"],[data-role="user"],[data-author="user"],[data-testid*="user-message"],[class*="user-message"],[class*="message-user"]');
+        if (!userBubble) found.add(el);
+      }
+    } catch (_) {}
+
     for (const selector of selectors) {
       let nodes = [];
       try { nodes = document.querySelectorAll(selector); } catch (_) {}
