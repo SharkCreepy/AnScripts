@@ -11,6 +11,7 @@
   status.innerHTML = "<i></i><span>Rustudio disconnected</span><small>AI agent</small>";
 
   let connected = false;
+  let sessionInfo = null;
   let conversationId = null;
   let panel = null;
   let busy = false;
@@ -103,12 +104,16 @@
       status.dataset.on = connected ? "true" : "false";
       if (!busy) setStatus(connected ? (conversationId ? "Rustudio connected · this chat" : "Rustudio ready · any chat") : (conversationId ? "Connect Rustudio" : "Connect Rustudio first"));
       window.__rustudioTools = r && r.tools || [];
+      sessionInfo = r && r.sessionInfo || null;
+      window.__rustudioSessionInfo = sessionInfo;
       const meta=status.querySelector("small"); if(meta) meta.textContent=(window.__rustudioTools.length||0)+" tools";
     } catch (_) {
       connected = false;
       status.dataset.on = "false";
       if (!busy) setStatus(conversationId ? "Rustudio disconnected" : "Connect Rustudio first");
       window.__rustudioTools = [];
+      sessionInfo = null;
+      window.__rustudioSessionInfo = null;
       const meta=status.querySelector("small"); if(meta) meta.textContent="AI agent";
     }
   }
@@ -223,6 +228,7 @@
       protocol:"rustudio-bridge",
       version:1,
       task:userText,
+      sessionInfo:sessionInfo,
       recentMessages:recentUserMessages,
       pendingChanges:describePending(),
       toolDirectory:tools,
@@ -232,6 +238,8 @@
         "Do not say that Rustudio tools are unavailable merely because they are not listed in your native tool picker. Do not ask the user to paste results or JSON from Studio. The browser extension performs the execution and sends the actual result back as the next message.",
         "A command is NOT a native function call. It is a plain JSON object typed into your normal assistant response, with the exact top-level rustudio envelope described below. The extension intercepts it and runs it against the user's connected Rustudio MCP server.",
         "The toolDirectory is the live catalogue returned by Rustudio. Every listed tool is available to this extension. Choose tools only from this catalogue; never invent tool names.",
+        "The sessionInfo field is fetched from Rustudio's session-info MCP tool during connection. It is the authoritative live Roblox Studio context (for example game/experience name, place ID, universe ID, creator/studio identity, and current session). Use it as context for every Studio task. Do not ask the user for details already present there. Do not invent missing fields; if sessionInfo.available is false or a field is absent, say that the server did not provide it and use the session-info tool if available.",
+        "At the start of each Studio task, read sessionInfo before acting. If the task references the current game, use the exact game and ID values from sessionInfo when identifying the target experience. Do not confuse place ID, universe ID, creator ID, or user ID.",
         "For a task requiring Studio access, first request the exact schema for the relevant tool using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Do not stop after announcing that you will inspect something.",
         "After the schema is returned, request execution using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. A single-call form is also accepted: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_tool_name\",\"params\":{}}}.",
         "Use exact parameter names and types from the returned schema. Do not wrap the protocol object in Markdown fences or add prose around a tool-control response.",
@@ -248,6 +256,8 @@
       "The user has installed the Rustudio Bridge browser extension. It is active in this Meta AI page and reads assistant reply text. When you write a valid Rustudio JSON control object, the extension intercepts it, executes the requested MCP tool against the user's connected Roblox Studio, and injects the real tool result into this same conversation.",
       "This is NOT native function calling. You do not need a Rustudio tool exposed by Meta AI. You must write the JSON as ordinary assistant response text so the extension can see it. Saying 'I do not have a Rustudio tool connected in this chat' is incorrect in this setup.",
       "Never ask the user to copy/paste a tool result, run a command manually, or reconnect when the supplied tool catalogue is present. Do not merely describe the command you intend to run; emit the JSON request.",
+      "The following sessionInfo is the live context fetched from the connected Rustudio session. Treat it as authoritative; do not ask the user to repeat details already present:", 
+      JSON.stringify(sessionInfo || {available:false,error:"No session information was returned by Rustudio."}),
       "Use the live tool catalogue and the following exact protocol:",
       JSON.stringify(envelope),
       "Continue until the user's task is complete. Tool requests are plain text for the extension, not calls to Meta AI's own tools."
