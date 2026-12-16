@@ -1,14 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "Rustudio AI - Meta Bridge",
+  "name": "Rustudio AI Bridge",
   "version": "0.4.34",
-  "description": "Connects Meta AI directly to a Rustudio MCP session.",
+  "description": "Connects supported AI chat sites to a Rustudio MCP session.",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
     "https://www.meta.ai/*",
     "https://meta.ai/*",
+    "https://qwen.ai/*",
+    "https://*.qwen.ai/*",
+    "https://deepseek.com/*",
+    "https://*.deepseek.com/*",
     "https://*/*",
     "http://*/*"
   ],
@@ -19,7 +23,11 @@
     {
       "matches": [
         "https://www.meta.ai/*",
-        "https://meta.ai/*"
+        "https://meta.ai/*",
+        "https://qwen.ai/*",
+        "https://*.qwen.ai/*",
+        "https://deepseek.com/*",
+        "https://*.deepseek.com/*"
       ],
       "js": [
         "meta-bridge.js"
