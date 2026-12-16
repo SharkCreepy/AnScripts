@@ -869,7 +869,7 @@
       return !userBubble;
     };
     try {
-      const protocolNodes = document.querySelectorAll('p,pre,code,[data-testid*="message"],[data-message-id"],[class*="message-content"]');
+      const protocolNodes = document.querySelectorAll('p,pre,code,[data-testid*="message"],[data-message-id],[class*="message-content"]');
       for (let i = Math.max(0, protocolNodes.length - 140); i < protocolNodes.length; i++) {
         const el = protocolNodes[i];
         if (!isEligible(el)) continue;
@@ -885,7 +885,7 @@
         const el = nodes[i];
         if (!isEligible(el)) continue;
         const text = String(el.textContent || "").trim();
-        const bridgeHandoff = /^\\[(?:RUSTUDIO_TASK_JSON|RUSTUDIO_BRIDGE_[A-Z_]+|RUSTUDIO_PROTOCOL_ERROR)\\]/i.test(text);
+        const bridgeHandoff = /^\[(?:RUSTUDIO_TASK_JSON|RUSTUDIO_BRIDGE_[A-Z_]+|RUSTUDIO_PROTOCOL_ERROR)\]/i.test(text);
         if (!bridgeHandoff && text.length >= 10 && text.length <= 18000) found.add(el);
       }
     }
