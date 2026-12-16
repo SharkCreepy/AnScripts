@@ -1298,6 +1298,7 @@
   let assistantPollTimer = null;
   let responseObserver = null;
   let observerScheduleTimer = null;
+  let responseScanDiagnostics = {task:"", emptyLogged:false, candidateLogged:false};
 
   function stopResponseObserver() {
     if (responseObserver) responseObserver.disconnect();
@@ -1316,6 +1317,22 @@
       element.closest("#rustudio-chat-status,#rustudio-chat-panel,#rustudio-tool-launcher,#rustudio-tool-console,#rustudio-approval"));
   }
 
+  function hasAssistantContentMutation(record) {
+    if (!record) return false;
+    const target = record.target && (record.target.nodeType === 1
+      ? record.target
+      : record.target.parentElement);
+    if (!target || isRustudioUI(target)) return false;
+    if (record.type === "characterData") return true;
+    if (record.type !== "childList" || !record.addedNodes) return false;
+    for (const added of record.addedNodes) {
+      if (!added) continue;
+      if (added.nodeType === 3 && String(added.textContent || "").trim()) return true;
+      if (added.nodeType === 1 && !isRustudioUI(added)) return true;
+    }
+    return false;
+  }
+
   function startResponseObserver() {
     if (responseObserver) return;
     // Observe the page shell only while a Rustudio task is active. Meta AI's
@@ -1331,19 +1348,7 @@
       // but debounce to one bounded scan instead of scanning per token.
       let relevant = false;
       for (const record of records) {
-        const target = record.target && (record.target.nodeType === 1
-          ? record.target
-          : record.target.parentElement);
-        if (!target || isRustudioUI(target)) continue;
-        if (record.type === "characterData") { relevant = true; break; }
-        if (record.type !== "childList" || !record.addedNodes.length) continue;
-        for (const added of record.addedNodes) {
-          if (added.nodeType !== 1) continue;
-          if (isRustudioUI(added)) continue;
-          relevant = true;
-          break;
-        }
-        if (relevant) break;
+        if (hasAssistantContentMutation(record)) { relevant = true; break; }
       }
       if (!relevant) return;
       observerScheduleTimer = setTimeout(() => {
@@ -1352,6 +1357,7 @@
       }, 1100);
     });
     responseObserver.observe(chatRoot, {childList:true, characterData:true, subtree:true});
+    recordExecutionEvent("response observer",platformName,"armed","Watching the active chat for assistant output; text-node replacements are included.");
     // Some Meta AI mobile builds update the response without producing a
     // mutation under the observed page root. Poll only during an active task
     // as a low-frequency fallback; never scan continuously while idle.
@@ -1369,7 +1375,17 @@
   async function inspectLatestAssistantNow() {
     if (observerLock || busy) return;
     const nodes = getAssistantNodes();
-    if (!nodes.length) return;
+    if (!nodes.length) {
+      if (!responseScanDiagnostics.emptyLogged) {
+        responseScanDiagnostics.emptyLogged = true;
+        recordExecutionEvent("response scan",platformName,"waiting","No assistant response container matched yet. The observer remains active.");
+      }
+      return;
+    }
+    if (!responseScanDiagnostics.candidateLogged) {
+      responseScanDiagnostics.candidateLogged = true;
+      recordExecutionEvent("response scan",platformName,"detected","Found "+nodes.length+" candidate response container(s); checking for a new assistant reply.");
+    }
     let node = null;
     let raw = "";
     // Prefer the newest new candidate containing a bridge envelope or an
@@ -1505,6 +1521,8 @@
     recentUserMessages.push(userText);
     if(recentUserMessages.length>8) recentUserMessages.shift();
     activeTask=userText;
+    responseScanDiagnostics = {task:activeTask,emptyLogged:false,candidateLogged:false};
+    recordExecutionEvent("task start",platformName,"running","Watching the native assistant reply; the user's message is sent by the provider unchanged.");
     activeRequestId=makeConversationUuid();
     lastCandidateNode=null; lastCandidateText=""; lastCandidateAt=0;
     captureAssistantBaseline();
