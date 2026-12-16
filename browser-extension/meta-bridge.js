@@ -793,7 +793,8 @@
       if (!r || !r.ok) {
         const error=r&&r.error||"Rustudio tool failed.";
         recordExecutionEvent("MCP response",name,"error",error+" ("+(Date.now()-started)+" ms)");
-        return {ok:false,error};
+        return {ok:false,error,schemaHint:buildSchemaHint(toolInfo),
+          correction:"The MCP tool rejected or failed this request. Check the schemaHint and actual error before deciding whether corrected arguments or a different tool are needed."};
       }
       const outcome={ok:true,result:r.result};
       executedCalls.set(callKey,outcome);
