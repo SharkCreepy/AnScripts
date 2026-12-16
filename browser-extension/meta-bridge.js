@@ -324,7 +324,7 @@
   const waitForHandoff = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   function handoffVisibleOutsideComposer(value) {
-    const marker = String(value).match(/^\\[RUSTUDIO_[A-Z_]+\\]/)?.[0];
+    const marker = String(value).match(/^\[RUSTUDIO_[A-Z_]+\]/)?.[0];
     if (!marker) return false;
     const candidates = document.querySelectorAll(
       '[data-message-author-role="user"],[data-testid*="message"],[role="article"],[dir="auto"]'
