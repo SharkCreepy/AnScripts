@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "browser-extension/**"
+      - "tests/**"
       - ".github/workflows/build-chromium-extension.yml"
 
 permissions:
@@ -31,6 +32,7 @@ jobs:
           node -e "const m=require('./dist/rustudio-ai-chromium/manifest.json'); if(m.manifest_version!==3 || !m.background.service_worker) process.exit(1)"
           node --check dist/rustudio-ai-chromium/background.js
           node --check dist/rustudio-ai-chromium/meta-bridge.js
+          node --test tests/*.test.cjs
       - name: Upload Quetta-compatible package
         uses: actions/upload-artifact@v4
         with:
