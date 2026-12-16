@@ -66,6 +66,9 @@ test("Meta AI handoff uses ZeroScript composer mirror and native send selectors"
   const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
   assert.match(handoff, /findMetaComposerPair/);
+  assert.match(source, /The visible Lexical editor is the source of truth/);
+  assert.match(handoff, /existing\.trim\(\) !== allowedDraft\.trim\(\)/);
+  assert.match(source, /Do not call get_source on an unverified path/);
   assert.match(source, /data-testid="composer-input"/);
   assert.match(source, /data-testid="composer-send-button"/);
   assert.match(source, /HTMLTextAreaElement\.prototype/);
