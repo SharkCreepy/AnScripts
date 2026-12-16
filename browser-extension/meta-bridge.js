@@ -496,6 +496,37 @@
     el.dispatchEvent(new Event("change", {bubbles:true}));
   }
 
+  function reactPropsFor(el) {
+    if (!el) return null;
+    // React stores the current host props on the DOM node. Reading these
+    // props lets the bridge invoke the same state handler as a real input/click
+    // when mobile Chromium rejects synthetic DOM events.
+    const key = Object.keys(el).find(name => name.startsWith("__reactProps$"));
+    return key ? el[key] : null;
+  }
+
+  function invokeReactHandler(el, handlerName) {
+    const props = reactPropsFor(el);
+    const handler = props && props[handlerName];
+    if (typeof handler !== "function") return false;
+    const event = {
+      type: handlerName === "onChange" ? "change" : "click",
+      target: el,
+      currentTarget: el,
+      nativeEvent: {type: handlerName === "onChange" ? "input" : "click", target:el},
+      bubbles: true,
+      cancelable: true,
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() {},
+      isDefaultPrevented() { return this.defaultPrevented; },
+      isPropagationStopped() { return false; },
+      persist() {}
+    };
+    handler(event);
+    return true;
+  }
+
   function sendButton(form, composer = null) {
     const roots = [];
     if (form) roots.push(form);
@@ -624,6 +655,17 @@
       captureAssistantBaseline();
       recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message without replacing an unrelated draft.");
       writeComposer(composer, value);
+      // Dispatching a DOM InputEvent alone can be ignored by controlled React
+      // editors on mobile. Invoke the textarea's actual React onChange prop so
+      // its state is updated through the same handler used for user typing.
+      let reactChangeInvoked = false;
+      if (composer.tagName === "TEXTAREA" || composer.tagName === "INPUT") {
+        try { reactChangeInvoked = invokeReactHandler(composer, "onChange"); } catch (error) {
+          recordExecutionEvent("react composer sync",platformName,"error","React onChange handler failed: "+String(error && error.message || error).slice(0,180));
+        }
+        recordExecutionEvent("react composer sync",platformName,reactChangeInvoked?"detected":"unavailable",
+          reactChangeInvoked ? "Invoked the editor's React onChange handler." : "No React onChange prop was exposed; native input events were used.");
+      }
 
       // React-controlled editors can reject programmatic insertion. Verify the
       // actual editor state before attempting to send anything.
@@ -675,16 +717,25 @@
             "The send button click left the protocol text unchanged. Trying the same editor form's native requestSubmit() once.");
           form.requestSubmit(button);
         } else if (stillSameDraft && !markerAfterClick && !form) {
-          // Meta AI mobile's composer is a standalone native textarea, not a
-          // form. If its button click is ignored, use the editor's Enter
-          // submission path rather than stopping after an impossible form fallback.
-          sendMethod = "button.click -> keyboard.enter";
+          // The Meta AI mobile send button is a React control. A DOM click can
+          // be ignored by its controlled event path, so call its actual React
+          // onClick prop once before trying the keyboard fallback.
+          let reactClickInvoked = false;
+          try { reactClickInvoked = invokeReactHandler(button, "onClick"); } catch (error) {
+            recordExecutionEvent("react send control",platformName,"error","React onClick handler failed: "+String(error && error.message || error).slice(0,180));
+          }
+          recordExecutionEvent("react send control",platformName,reactClickInvoked?"retrying":"unavailable",
+            reactClickInvoked ? "Invoked the detected send button's React onClick handler." : "No React onClick prop was exposed; trying the keyboard fallback.");
+          if (reactClickInvoked) sendMethod = "button.click -> react.onClick";
+          else sendMethod = "button.click -> keyboard.enter";
+          if (!reactClickInvoked) {
           recordExecutionEvent("send fallback",platformName,"retrying",
             "The send button click left the protocol text unchanged and this editor has no form. Trying Enter on the same textarea once.");
           const enterInit = {key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true};
           composer.dispatchEvent(new KeyboardEvent("keydown",enterInit));
           composer.dispatchEvent(new KeyboardEvent("keypress",enterInit));
           composer.dispatchEvent(new KeyboardEvent("keyup",enterInit));
+          }
         }
       }
 
