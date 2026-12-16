@@ -679,7 +679,11 @@
             isRustudioUI(el) ||
             el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
         const text = (el.innerText || el.textContent || "").trim();
-        if (text.length >= 10 && text.length <= 30000) found.add(el);
+        // Broad provider selectors also match user bubbles and the bridge's
+        // own injected handoffs. Never interpret those as assistant output.
+        const userBubble = el.closest('[data-message-author-role="user"],[data-role="user"],[data-author="user"],[data-testid*="user-message"],[class*="user-message"],[class*="message-user"]');
+        const bridgeHandoff = /^\\[(?:RUSTUDIO_TASK_JSON|RUSTUDIO_BRIDGE_[A-Z_]+|RUSTUDIO_PROTOCOL_ERROR)\\]/i.test(text);
+        if (!userBubble && !bridgeHandoff && text.length >= 10 && text.length <= 30000) found.add(el);
       }
     }
     // Prefer the deepest useful node for each text block; the same response
