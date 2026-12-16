@@ -1238,15 +1238,10 @@
 
     setStatus("Preparing Rustudio tools…");
     try {
-      const enriched = protocolPrompt(userText);
+      const enriched = "[RUSTUDIO_TASK_JSON]\n" + protocolPrompt(userText);
       startResponseObserver();
-      writeComposer(composer, enriched);
-      bypass = true;
-      const button = sendButton(form);
-      if (button) button.click();
-      else composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true}));
-      setTimeout(() => { bypass = false; }, 1200);
-      setStatus("Rustudio connected");
+      await submitPrompt(enriched);
+      setStatus("Rustudio task delivered to Meta AI");
     } catch (e) {
       setStatus("Rustudio error: " + e.message);
     } finally { busy = false; }
