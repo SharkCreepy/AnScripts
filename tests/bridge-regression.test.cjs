@@ -108,18 +108,15 @@ test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", ()
 });
 
 
-test("protocol handoff supports provider send controls and native form submission", () => {
-  const start = source.indexOf("function sendButton(");
-  const end = source.indexOf("\n\n  let handoffInFlight", start);
-  const sender = source.slice(start, end);
-  assert.match(sender, /data-testid\*="send"/);
-  assert.match(sender, /aria-label/);
-  assert.doesNotMatch(sender, /filter\(el => el\.getClientRects\(\)\.length\)/);
-  assert.match(source, /form\.requestSubmit\(\)/);
-  assert.match(source, /await ensureProtocolBootstrap\(\)/);
-  assert.match(source, /connected = true;/);
+test("mobile handoff waits for a trusted provider send gesture", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\n  function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /Mobile browsers do not permit extensions to synthesize a trusted/);
+  assert.match(handoff, /Tap Meta AI's own Send button to deliver it/);
+  assert.match(handoff, /handoffVisibleOutsideComposer\(value\)/);
+  assert.doesNotMatch(handoff, /button\.click\(\)|form\.requestSubmit\(|new KeyboardEvent\("keydown"/);
 });
-
 
 test("connection bootstrap carries a detectable marker for send confirmation", () => {
   const start = source.indexOf("function buildConnectionBootstrap()");
@@ -172,53 +169,33 @@ test("handoff confirmation scans unlabelled mobile chat messages without trustin
   assert.doesNotMatch(helper, /\[data-message-author-role="user"\]/);
 });
 
-test("Meta AI mobile send detection searches the composer region for icon-only submit controls", () => {
-  const start = source.indexOf("function sendButton(");
-  const end = source.indexOf("\n\n  let handoffInFlight", start);
-  const sender = source.slice(start, end);
-  assert.match(sender, /function sendButton\(form, composer = null\)/);
-  assert.match(sender, /for \(let depth = 0; region && depth < 5/);
-  assert.match(sender, /input\[type="submit"\]/);
-  assert.match(sender, /el\.querySelector\("svg"\)/);
-  assert.match(source, /button = sendButton\(form,composer\)/);
+test("mobile handoff does not synthesize provider send controls", () => {
+  assert.doesNotMatch(source, /button = sendButton\(form,composer\)/);
+  assert.match(source, /Tap Meta AI's own Send button/);
 });
 
-test("handoff logs composer and send-method diagnostics without exposing draft contents", () => {
+test("mobile handoff logs safe composer and real-send diagnostics", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("\n  function isApproval(", start);
   const handoff = source.slice(start, end);
   assert.match(handoff, /recordExecutionEvent\("composer detection"/);
-  assert.match(handoff, /recordExecutionEvent\("send control"/);
-  assert.match(handoff, /sendMethod = "button\.click"/);
-  assert.match(handoff, /sendMethod = "form\.requestSubmit"/);
-  assert.match(handoff, /sendMethod = "keyboard\.enter"/);
   assert.match(handoff, /recordExecutionEvent\("send diagnostics"/);
-  assert.match(handoff, /editor text length after send/);
-  assert.doesNotMatch(handoff, /recordExecutionEvent\([^\n]*readComposer\(composer\)/);
+  assert.match(handoff, /marker visible in chat/);
 });
 
-test("Meta AI handoff falls back to native form submit only when button click leaves protocol text unchanged", () => {
+test("mobile handoff never retries synthetic clicks or Enter events", () => {
   const start = source.indexOf("async function submitPrompt(");
   const end = source.indexOf("\n  function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /sendMethod === "button\.click"/);
-  assert.match(handoff, /await waitForHandoff\(1200\)/);
-  assert.match(handoff, /afterClickText === String\(value\)\.trim\(\)/);
-  assert.match(handoff, /!markerAfterClick && form && typeof form\.requestSubmit === "function"/);
-  assert.match(handoff, /form\.requestSubmit\(button\)/);
-  assert.match(handoff, /Never resend automatically after the form fallback/);
+  assert.doesNotMatch(handoff, /button\.click\(\)/);
+  assert.doesNotMatch(handoff, /requestSubmit\(/);
+  assert.doesNotMatch(handoff, /new KeyboardEvent\(/);
+  assert.match(handoff, /Date\.now\(\) \+ 90000/);
 });
 
-test("Meta AI standalone textarea falls back to Enter when send click does not submit", () => {
-  const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\n  function isApproval(", start);
-  const handoff = source.slice(start, end);
-  assert.match(handoff, /stillSameDraft && !markerAfterClick && !form/);
-  assert.match(handoff, /button\.click -> keyboard\.enter/);
-  assert.match(handoff, /keyCode:13,which:13/);
-  assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keydown",enterInit\)\)/);
-  assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keypress",enterInit\)\)/);
-  assert.match(handoff, /composer\.dispatchEvent\(new KeyboardEvent\("keyup",enterInit\)\)/);
+test("mobile standalone textarea waits for native Meta AI send tap", () => {
+  assert.match(source, /Tap Meta AI's own Send button/);
+  assert.doesNotMatch(source, /button\.click\(\)/);
 });
 
 test("native textarea handoff always synchronizes React through the native setter and input event", () => {
@@ -241,11 +218,8 @@ test("handoff success requires the protocol marker in chat, not an empty compose
   assert.doesNotMatch(handoff, /composerCleared \|\| handoffVisibleOutsideComposer/);
 });
 
-test("React-controlled mobile composer can invoke its real onChange and send onClick handlers", () => {
-  assert.match(source, /function reactPropsFor\(el\)/);
-  assert.match(source, /name\.startsWith\("__reactProps\$"\)/);
-  assert.match(source, /function invokeReactHandler\(el, handlerName\)/);
-  assert.match(source, /invokeReactHandler\(composer, "onChange"\)/);
-  assert.match(source, /invokeReactHandler\(button, "onClick"\)/);
-  assert.match(source, /button\.click -> react\.onClick/);
+test("mobile handoff does not invoke framework handlers as synthetic user actions", () => {
+  assert.doesNotMatch(source, /function reactPropsFor\(el\)/);
+  assert.doesNotMatch(source, /invokeReactHandler\(button, "onClick"\)/);
+  assert.match(source, /Tap Meta AI's own Send button/);
 });
