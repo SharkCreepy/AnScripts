@@ -182,3 +182,17 @@ test("Meta AI mobile send detection searches the composer region for icon-only s
   assert.match(sender, /el\.querySelector\("svg"\)/);
   assert.match(source, /button = sendButton\(form,composer\)/);
 });
+
+test("handoff logs composer and send-method diagnostics without exposing draft contents", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\n  function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /recordExecutionEvent\("composer detection"/);
+  assert.match(handoff, /recordExecutionEvent\("send control"/);
+  assert.match(handoff, /sendMethod = "button\.click"/);
+  assert.match(handoff, /sendMethod = "form\.requestSubmit"/);
+  assert.match(handoff, /sendMethod = "keyboard\.enter"/);
+  assert.match(handoff, /recordExecutionEvent\("send diagnostics"/);
+  assert.match(handoff, /editor text length after send/);
+  assert.doesNotMatch(handoff, /recordExecutionEvent\([^\n]*readComposer\(composer\)/);
+});
