@@ -71,6 +71,81 @@
   @media(prefers-reduced-motion:reduce){#rustudio-tool-launcher,#rustudio-chat-status,#rustudio-tool-console,#rustudio-tool-console .rt-head strong,#rustudio-tool-console .rt-actions button:first-child,pre.rustudio-json-block{animation:none!important;transition:none!important}}
   `;
 
+
+  /* Final layout pass: predictable sizing, safe-area support, no overflow. */
+  #rustudio-chat-status{
+    position:fixed!important;display:inline-flex!important;width:max-content!important;
+    max-width:min(260px,calc(100vw - 24px))!important;min-height:32px!important;
+    padding:7px 10px!important;gap:8px!important;border-radius:10px!important;
+    box-sizing:border-box!important;white-space:nowrap!important;overflow:hidden!important;
+    font-size:11px!important;line-height:16px!important;backdrop-filter:blur(12px);
+  }
+  #rustudio-chat-status span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  #rustudio-chat-status small{font-size:10px!important;flex:0 0 auto}
+  #rustudio-chat-status i{width:7px!important;height:7px!important;flex-basis:7px!important}
+  #rustudio-chat-panel{
+    position:fixed!important;z-index:2147483647!important;
+    width:min(340px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;
+    max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;
+    overflow-y:auto!important;overscroll-behavior:contain!important;
+    padding:16px!important;border-radius:14px!important;box-sizing:border-box!important;
+  }
+  #rustudio-chat-panel input{min-width:0;min-height:42px;margin:9px 0!important}
+  #rustudio-chat-panel .row{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+  #rustudio-chat-panel .row button{flex:1 1 120px!important;min-height:40px!important}
+  #rustudio-chat-panel button{cursor:pointer;white-space:normal}
+  #rustudio-tool-launcher{
+    position:fixed!important;right:max(12px,env(safe-area-inset-right))!important;
+    bottom:max(12px,env(safe-area-inset-bottom))!important;z-index:2147483646!important;
+    min-height:40px!important;max-width:calc(100vw - 24px)!important;
+    padding:9px 13px!important;border-radius:10px!important;box-sizing:border-box!important;
+    font-size:12px!important;white-space:nowrap!important;
+  }
+  #rustudio-tool-console{
+    position:fixed!important;z-index:2147483647!important;
+    top:max(10px,env(safe-area-inset-top))!important;
+    right:max(10px,env(safe-area-inset-right))!important;
+    bottom:max(10px,env(safe-area-inset-bottom))!important;left:auto!important;
+    width:min(430px,calc(100vw - 20px))!important;
+    max-width:calc(100vw - 20px)!important;max-height:none!important;height:auto!important;
+    overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;
+    box-sizing:border-box!important;padding:16px!important;border-radius:14px!important;
+  }
+  #rustudio-tool-console *{box-sizing:border-box}
+  #rustudio-tool-console .rt-head{position:sticky;top:-16px;z-index:2;align-items:center!important;padding:4px 0 12px!important;background:linear-gradient(180deg,#101712 80%,rgba(16,23,18,0))!important}
+  #rustudio-tool-console .rt-head button{flex:0 0 auto;min-width:64px}
+  #rustudio-tool-console label{margin:12px 0 6px!important}
+  #rustudio-tool-console select,#rustudio-tool-console textarea{width:100%!important;max-width:100%!important;min-width:0!important;padding:11px!important}
+  #rustudio-tool-console select{min-height:42px!important}
+  #rustudio-tool-console textarea{min-height:112px!important;max-height:30vh!important;resize:vertical!important}
+  #rustudio-tool-console .rt-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+  #rustudio-tool-console .rt-actions button{min-width:0!important;min-height:42px!important;padding:9px!important}
+  #rustudio-tool-console pre{max-width:100%!important;max-height:26vh!important;overflow:auto!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+  #rustudio-tool-console .rt-log{max-width:100%;overflow:hidden}
+  #rustudio-tool-console .rt-log-row{min-width:0;overflow:hidden}
+  #rustudio-tool-console .rt-log-top{align-items:flex-start;min-width:0}
+  #rustudio-tool-console .rt-log-top strong{min-width:0;overflow-wrap:anywhere}
+  #rustudio-approval{
+    left:max(12px,env(safe-area-inset-left))!important;
+    right:max(12px,env(safe-area-inset-right))!important;
+    bottom:calc(64px + env(safe-area-inset-bottom))!important;
+    width:auto!important;max-width:520px!important;max-height:65dvh!important;
+    overflow:auto!important;box-sizing:border-box!important;
+  }
+  #rustudio-approval .actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+  #rustudio-approval button{min-width:0;min-height:42px;padding:9px!important}
+  @media(max-width:520px){
+    #rustudio-chat-panel{padding:14px!important}
+    #rustudio-tool-console{top:max(6px,env(safe-area-inset-top))!important;right:6px!important;bottom:max(6px,env(safe-area-inset-bottom))!important;width:calc(100vw - 12px)!important;max-width:calc(100vw - 12px)!important;padding:13px!important;border-radius:12px!important}
+    #rustudio-tool-console .rt-head{top:-13px!important}
+    #rustudio-tool-console textarea{min-height:96px!important}
+    #rustudio-tool-console pre{max-height:22vh!important}
+    #rustudio-approval{left:8px!important;right:8px!important;bottom:calc(58px + env(safe-area-inset-bottom))!important;padding:12px!important}
+  }
+  @media(prefers-reduced-motion:reduce){
+    #rustudio-chat-status,#rustudio-tool-launcher,#rustudio-tool-console,#rustudio-tool-console *{animation:none!important;transition:none!important}
+  }
+
   document.documentElement.appendChild(style);
 
   function highlightRustudioJsonBlocks(root=document) {
@@ -1424,22 +1499,33 @@
   function openToolConsole(){mountToolConsole();refreshToolConsole();toolConsole.dataset.open="true";}
 
   function positionPanel() {
-    if(!panel || !status.isConnected) return;
-    const rect=status.getBoundingClientRect();
-    panel.style.left=Math.max(12,Math.min(window.innerWidth-372,rect.left))+"px";
-    panel.style.top=Math.min(window.innerHeight-230,rect.bottom+8)+"px";
+    if(!panel || panel.dataset.open!=="true") return;
+    const anchor=status.getBoundingClientRect();
+    const width=Math.min(340,window.innerWidth-24);
+    const left=Math.max(12,Math.min(window.innerWidth-width-12,anchor.right-width));
+    const measured=panel.getBoundingClientRect();
+    const top=Math.max(12,Math.min(window.innerHeight-Math.min(measured.height||260,window.innerHeight-24)-12,anchor.bottom+8));
+    panel.style.left=left+"px";
+    panel.style.top=top+"px";
   }
 
   function positionStatus() {
     if(!status.isConnected) return;
     const composer=findComposer();
-    if(!composer) { status.style.left="auto"; status.style.top="auto"; status.style.right="12px"; status.style.bottom="58px"; return; }
+    status.style.width="max-content";
+    status.style.left="auto";
+    status.style.right="12px";
+    if(!composer) {
+      status.style.top="auto";
+      status.style.bottom="64px";
+      return;
+    }
     const rect=composer.getBoundingClientRect();
     if(!rect.width || !rect.height) return;
-    const width=Math.min(rect.width,760);
-    status.style.width=width+"px";
-    status.style.left=(rect.left+(rect.width-width)/2)+"px";
-    status.style.top=Math.max(8,rect.top-42)+"px";
+    const right=Math.max(12,window.innerWidth-rect.right);
+    status.style.right=right+"px";
+    status.style.top=Math.max(8,rect.top-40)+"px";
+    status.style.bottom="auto";
   }
 
   function mount() {
