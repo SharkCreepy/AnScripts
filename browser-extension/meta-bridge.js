@@ -530,7 +530,7 @@
             el.parentElement?.parentElement === composer.parentElement)) score += 35;
         // An unlabeled icon button is only eligible inside the composer region
         // or the exact form containing the editor, never as a page-wide guess.
-        const local = (form && root === form) || roots.indexOf(root) > 0 && root !== document;
+        const local = root !== document;
         if (!/send|submit|message/.test(label) && !local) return null;
         if (!/send|submit|message/.test(label) && !el.querySelector("svg")) return null;
         if (rect.width > 0 && rect.height > 0) score += 15;
