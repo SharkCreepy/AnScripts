@@ -1,6 +1,6 @@
 (() => {
   if (window.__rustudioMetaChatInstalled) return;
-  window.__rustudioMetaChatInstalled = true;
+  window.__rustudioAIChatInstalled = true;
 
   const AI_PLATFORM = (() => {
     const host = location.hostname.toLowerCase();
@@ -385,7 +385,7 @@
       if (!composer) throw new Error("AI chat message box was not found.");
       const form = composer.closest("form");
       captureAssistantBaseline();
-      recordExecutionEvent("result handoff","Meta AI","running","Preparing protocol message for the chat composer.");
+      recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message for the chat composer.");
       writeComposer(composer, value);
 
       // React-controlled editors can reject programmatic insertion. Verify the
@@ -393,7 +393,7 @@
       if (readComposer(composer).trim() !== String(value).trim()) {
         throw new Error("AI chat composer did not retain the protocol message; nothing was sent.");
       }
-      recordExecutionEvent("result handoff","Meta AI","waiting","Protocol text is in the composer; checking the send control.");
+      recordExecutionEvent("result handoff",platformName,"waiting","Protocol text is in the composer; checking the send control.");
       let button = null;
       for (let attempt = 0; attempt < 8; attempt++) {
         button = sendButton(form);
@@ -422,13 +422,13 @@
         await waitForHandoff(200);
       }
       if (!accepted) {
-        recordExecutionEvent("result handoff","Meta AI","waiting","Send was attempted, but the page did not confirm acceptance. The message was not resent to avoid duplicates.");
+        recordExecutionEvent("result handoff",platformName,"waiting","Send was attempted, but the page did not confirm acceptance. The message was not resent to avoid duplicates.");
         throw new Error("AI chat send status is uncertain. Check the chat before retrying; the Rustudio result remains in the extension console.");
       }
-      recordExecutionEvent("result handoff","Meta AI","success","AI chat accepted the protocol message.");
+      recordExecutionEvent("result handoff",platformName,"success","AI chat accepted the protocol message.");
       return {accepted:true};
     } catch (error) {
-      if (!accepted) recordExecutionEvent("result handoff","Meta AI","error",error.message || String(error));
+      if (!accepted) recordExecutionEvent("result handoff",platformName,"error",error.message || String(error));
       throw error;
     } finally {
       handoffInFlight = false;
@@ -956,7 +956,7 @@
       await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" + JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,recentMessages:recentUserMessages,results:prepareResultsForHandoff(results),pendingChanges:describePending()}}) +
         "\nContinue the same task. Return only a JSON envelope with rustudio.action inspect_tools, call_tools, or done. All listed tools execute immediately. Use these actual results and continue the task. Return a JSON tool request if more work is needed, otherwise action done.");
     } catch (handoffError) {
-      recordExecutionEvent("result handoff","Meta AI","error",handoffError.message||String(handoffError));
+      recordExecutionEvent("result handoff",platformName,"error",handoffError.message||String(handoffError));
       const output=toolConsole && toolConsole.querySelector("[data-result]");
       if(output) output.textContent += "\n\nMeta AI handoff failed: "+(handoffError.message||String(handoffError))+"\nThe MCP result above is the actual Rustudio response.";
     }
