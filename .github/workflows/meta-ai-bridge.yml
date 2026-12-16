@@ -1,0 +1,63 @@
+name: Meta AI Bridge - Verify and Package
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "browser-extension/meta-bridge.js"
+      - "browser-extension/manifest.chromium.json"
+      - "browser-extension/background.chromium.js"
+      - "tests/**"
+      - ".github/workflows/meta-ai-bridge.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meta-ai-bridge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Assemble Chromium package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/rustudio-ai-chromium
+          cp browser-extension/manifest.chromium.json dist/rustudio-ai-chromium/manifest.json
+          cp browser-extension/background.chromium.js dist/rustudio-ai-chromium/background.js
+          cp browser-extension/meta-bridge.js dist/rustudio-ai-chromium/meta-bridge.js
+          sed -i '1i const browser = globalThis.browser || globalThis.chrome;' dist/rustudio-ai-chromium/meta-bridge.js
+          (cd dist && zip -qr rustudio-ai-chromium.zip rustudio-ai-chromium)
+
+      - name: Validate extension manifest
+        run: |
+          node -e "const m=require('./dist/rustudio-ai-chromium/manifest.json'); if(m.manifest_version!==3 || !m.background.service_worker) throw new Error('Invalid Chromium MV3 manifest');"
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check dist/rustudio-ai-chromium/background.js
+          node --check dist/rustudio-ai-chromium/meta-bridge.js
+
+      - name: Run bridge regression tests
+        run: node --test tests/*.test.cjs
+
+      - name: Upload verified Chromium package
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustudio-ai-chromium-verified
+          path: dist/rustudio-ai-chromium.zip
+          if-no-files-found: error
+          retention-days: 30
