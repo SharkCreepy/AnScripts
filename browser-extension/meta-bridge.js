@@ -348,7 +348,6 @@
       const composer = findComposer();
       if (!composer) throw new Error("Meta AI message box was not found.");
       const form = composer.closest("form");
-      const originalText = readComposer(composer);
       recordExecutionEvent("result handoff","Meta AI","running","Preparing protocol message for the chat composer.");
       writeComposer(composer, value);
 
