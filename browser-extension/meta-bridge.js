@@ -4,6 +4,8 @@
 
   const style = document.createElement("style");
   style.textContent = "#rustudio-chat-status{position:fixed;z-index:2147483646;display:flex;align-items:center;gap:9px;box-sizing:border-box;padding:9px 13px;border:1px solid rgba(148,163,184,.24);border-radius:13px;background:rgba(20,22,27,.97);color:#f3f4f6;box-shadow:0 5px 22px rgba(0,0,0,.24);font:12px/1.2 system-ui,sans-serif;backdrop-filter:blur(14px);cursor:pointer;pointer-events:auto}#rustudio-chat-status i{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.13)}#rustudio-chat-status[data-on=true] i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.14)}#rustudio-chat-status span{font-weight:600;white-space:nowrap}#rustudio-chat-status small{margin-left:auto;color:#a1a1aa;font-size:11px;white-space:nowrap}#rustudio-chat-panel{position:fixed;z-index:2147483647;display:none;box-sizing:border-box;width:min(360px,calc(100vw - 24px));padding:15px;border:1px solid rgba(148,163,184,.25);border-radius:14px;background:#17191f;color:#f4f4f5;box-shadow:0 12px 40px rgba(0,0,0,.45);font:13px/1.4 system-ui,sans-serif}#rustudio-chat-panel[data-open=true]{display:block}#rustudio-chat-panel strong{display:block;margin-bottom:5px;font-size:14px}#rustudio-chat-panel p{margin:0 0 11px;color:#a1a1aa;font-size:12px}#rustudio-chat-panel input{display:block;box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #3f424b;border-radius:8px;background:#101116;color:#fff;font:13px system-ui}#rustudio-chat-panel button{padding:9px 12px;border:0;border-radius:8px;background:#f4f4f5;color:#111;font-weight:650}#rustudio-chat-panel button:disabled{opacity:.45}#rustudio-chat-panel .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}#rustudio-chat-panel .secondary{background:#30333b;color:#eee}#rustudio-chat-panel .hint{margin-top:9px;font-size:11px;color:#a1a1aa}";
+
+  style.textContent += "#rustudio-tool-console{position:fixed;z-index:2147483647;inset:8px 8px 8px auto;width:min(420px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;box-sizing:border-box;padding:14px;border:1px solid #454955;border-radius:14px;background:#15171d;color:#f4f4f5;box-shadow:0 12px 40px #0009;font:13px/1.4 system-ui,sans-serif;display:none}#rustudio-tool-console[data-open=true]{display:block}#rustudio-tool-console select,#rustudio-tool-console textarea{box-sizing:border-box;width:100%;margin:7px 0;padding:10px;border:1px solid #414550;border-radius:8px;background:#0d0f14;color:#fff;font:12px/1.4 ui-monospace,monospace}#rustudio-tool-console textarea{min-height:130px;resize:vertical}#rustudio-tool-console button{padding:9px 12px;border:0;border-radius:8px;background:#eee;color:#111;font-weight:650}#rustudio-tool-console pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow:auto;padding:9px;background:#0b0c10;border-radius:8px}#rustudio-tool-console .muted{color:#a1a1aa;font-size:11px}";
   document.documentElement.appendChild(style);
 
   const status = document.createElement("div");
@@ -155,6 +157,7 @@
       status.dataset.on = connected ? "true" : "false";
       if (!busy) setStatus(connected ? (conversationId ? "Rustudio connected · this chat" : "Rustudio ready · any chat") : (conversationId ? "Connect Rustudio" : "Connect Rustudio first"));
       window.__rustudioTools = r && r.tools || [];
+      if(toolConsole) refreshToolConsole();
       sessionInfo = r && r.sessionInfo || null;
       window.__rustudioSessionInfo = sessionInfo;
       const meta=status.querySelector("small"); if(meta) meta.textContent=(window.__rustudioTools.length||0)+" tools";
@@ -810,6 +813,54 @@
     } finally { busy = false; }
   }
 
+
+  let toolConsole = null;
+  function refreshToolConsole() {
+    if (!toolConsole) return;
+    const select=toolConsole.querySelector("[data-tool]");
+    const current=select.value;
+    select.innerHTML="";
+    for (const tool of (window.__rustudioTools||[])) {
+      const option=document.createElement("option"); option.value=tool.name; option.textContent=tool.name; select.appendChild(option);
+    }
+    if ((window.__rustudioTools||[]).some(t=>t.name===current)) select.value=current;
+    updateToolArguments();
+    toolConsole.querySelector("[data-tool-state]").textContent=connected ? (window.__rustudioTools||[]).length+" live Rustudio tools · direct MCP execution" : "Not connected to Rustudio";
+  }
+  function updateToolArguments() {
+    if(!toolConsole) return;
+    const tool=(window.__rustudioTools||[]).find(t=>t.name===toolConsole.querySelector("[data-tool]").value);
+    const schema=tool?.inputSchema||{type:"object",properties:{}};
+    const args={};
+    for(const key of schema.required||[]) {
+      const prop=schema.properties?.[key]||{};
+      args[key]=prop.type==="string"?"":prop.type==="boolean"?false:prop.type==="array"?[]:prop.type==="object"?{}:prop.type==="integer"||prop.type==="number"?0:null;
+    }
+    toolConsole.querySelector("[data-args]").value=JSON.stringify(args,null,2);
+    toolConsole.querySelector("[data-schema]").textContent=JSON.stringify(schema,null,2);
+    toolConsole.querySelector("[data-risk]").textContent=tool?.annotations?.readOnlyHint===true ? "Read-only tool" : "May change your Studio project. Run only if intended.";
+  }
+  function mountToolConsole() {
+    if(toolConsole) return;
+    toolConsole=document.createElement("section"); toolConsole.id="rustudio-tool-console";
+    toolConsole.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><strong>Rustudio tool console</strong><button data-close>Close</button></div><p class="muted" data-tool-state>Loading live tools…</p><label>Tool</label><select data-tool></select><p class="muted" data-risk></p><label>Arguments (JSON)</label><textarea data-args spellcheck="false">{}</textarea><details><summary>Input schema</summary><pre data-schema></pre></details><button data-run>Run tool in Studio</button><pre data-result>Results appear here. Requests go directly to Rustudio MCP.</pre>';
+    document.body.appendChild(toolConsole);
+    toolConsole.querySelector("[data-close]").addEventListener("click",()=>toolConsole.dataset.open="false");
+    toolConsole.querySelector("[data-tool]").addEventListener("change",updateToolArguments);
+    toolConsole.querySelector("[data-run]").addEventListener("click",async()=>{
+      const run=toolConsole.querySelector("[data-run]"), output=toolConsole.querySelector("[data-result]");
+      const name=toolConsole.querySelector("[data-tool]").value; let args;
+      try { args=JSON.parse(toolConsole.querySelector("[data-args]").value||"{}"); } catch(e){output.textContent="Invalid JSON: "+e.message;return;}
+      if(!name){output.textContent="No Rustudio tool is available.";return;}
+      run.disabled=true; run.textContent="Executing…"; output.textContent="Sending request directly to Rustudio…";
+      try { const result=await executeTool({tool:name,arguments:args}); output.textContent=JSON.stringify(result,null,2); setStatus(result.ok?"Rustudio tool completed":"Rustudio tool failed"); }
+      catch(e){output.textContent="Bridge error: "+(e.message||String(e));setStatus("Rustudio execution failed");}
+      finally{run.disabled=false;run.textContent="Run tool in Studio";}
+    });
+    refreshToolConsole();
+  }
+  function openToolConsole(){mountToolConsole();refreshToolConsole();toolConsole.dataset.open="true";}
+
   function positionPanel() {
     if(!panel || !status.isConnected) return;
     const rect=status.getBoundingClientRect();
@@ -833,10 +884,11 @@
     if(!status.isConnected) document.body.appendChild(status);
     if(!panel) {
       panel=document.createElement("div"); panel.id="rustudio-chat-panel";
-      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect once here. New Meta AI chats attach their own Rustudio session automatically.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect Rustudio</button></div><div class=\"hint\">Connection details are saved locally. Each chat gets an isolated MCP session automatically.</div>";
+      panel.innerHTML="<strong>Rustudio connection</strong><p>Connect once here. New Meta AI chats attach their own Rustudio session automatically.</p><input data-endpoint type=\"url\" placeholder=\"Rustudio MCP endpoint\" autocomplete=\"url\"><input data-token type=\"password\" placeholder=\"Bearer token (if required)\" autocomplete=\"off\"><div data-error style=\"color:#f87171;font-size:12px\"></div><div class=\"row\"><button class=\"secondary\" data-close>Close</button><button data-connect>Connect Rustudio</button></div><div class=\"hint\">Connection details are saved locally. Each chat gets an isolated MCP session automatically.</div><div class=\"row\"><button class=\"secondary\" data-tools>Open direct tool console</button></div>";
       document.body.appendChild(panel);
       panel.querySelector("[data-connect]").addEventListener("click",connectCurrentConversation);
       panel.querySelector("[data-close]").addEventListener("click",()=>panel.dataset.open="false");
+      panel.querySelector("[data-tools]").addEventListener("click",openToolConsole);
     }
     positionStatus(); positionPanel();
   }
