@@ -102,9 +102,9 @@ test("normal Rustudio tasks preserve native send and leave the response observer
 
 test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", () => {
   assert.match(source, /allowFocusedEmpty:true/);
-  assert.match(source, /draftBeforeHandoff !== "" && draftBeforeHandoff !== expected/);
-  assert.match(source, /JSON results are queued safely until the current draft is sent or cleared/);
-  assert.match(source, /The JSON result is preserved in the Rustudio console/);
+  assert.match(source, /Your draft was left untouched/);
+  assert.match(source, /JSON prepared in the mobile composer/);
+  assert.match(source, /The full result remains in the Rustudio console/);
 });
 
 
@@ -121,7 +121,7 @@ test("mobile handoff only prepares JSON and never attempts automatic sending", (
   assert.doesNotMatch(handoff, /KeyboardEvent|requestSubmit/);
 });
 
-test("connection bootstrap carries a detectable marker for send confirmation",test("connection bootstrap carries a detectable marker for send confirmation", () => {
+test("connection bootstrap carries a detectable marker for send confirmation", () => {
   const start = source.indexOf("function buildConnectionBootstrap()");
   const end = source.indexOf("\n\n  // Send bridge instructions", start);
   const builder = source.slice(start, end);
