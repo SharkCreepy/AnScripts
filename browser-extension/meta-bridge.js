@@ -611,6 +611,11 @@
       if (!composer) composer = findComposer();
       if (!composer) throw new Error("AI chat composer did not return. The Rustudio JSON result remains in the extension console.");
       const form = composer.closest("form");
+      const composerTag = String(composer.tagName || "unknown").toLowerCase();
+      const composerRole = composer.getAttribute("role") || "none";
+      const composerType = composer.getAttribute("contenteditable") || composer.getAttribute("data-lexical-editor") || composer.getAttribute("data-slate-editor") || "native";
+      recordExecutionEvent("composer detection",platformName,"detected",
+        "Editor: "+composerTag+"; role: "+composerRole+"; type: "+composerType+"; form: "+(form?"yes":"no")+". Draft contents are not logged.");
       draftBeforeHandoff = readComposer(composer).trim();
       if (draftBeforeHandoff !== "" && draftBeforeHandoff !== expected) {
         throw new Error("Your draft is still in the composer after waiting. The JSON result is preserved in the Rustudio console; send or clear your draft to retry.");
@@ -631,13 +636,22 @@
         if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") break;
         await waitForHandoff(150);
       }
+      let sendMethod = "none";
       if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") {
+        sendMethod = "button.click";
+        const buttonLabel = [button.getAttribute("aria-label"),button.getAttribute("title"),button.getAttribute("data-testid"),button.innerText,button.textContent].filter(Boolean).join(" ").trim().slice(0,100) || "icon-only";
+        recordExecutionEvent("send control",platformName,"detected",
+          "Using "+sendMethod+" on "+String(button.tagName||"unknown").toLowerCase()+" ("+buttonLabel+").");
         button.click();
       } else if (form && typeof form.requestSubmit === "function") {
-        // Some providers expose no labelled send button. Submit the exact form
-        // containing the composer rather than firing an untrusted Enter event.
+        sendMethod = "form.requestSubmit";
+        recordExecutionEvent("send control",platformName,"fallback",
+          "No eligible send button found; using requestSubmit() on the editor's form.");
         form.requestSubmit();
       } else {
+        sendMethod = "keyboard.enter";
+        recordExecutionEvent("send control",platformName,"fallback",
+          "No eligible send button or form submit found; dispatching Enter key events.");
         composer.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
         composer.dispatchEvent(new KeyboardEvent("keyup",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
       }
@@ -657,8 +671,16 @@
         await waitForHandoff(200);
       }
       if (!accepted) {
-        recordExecutionEvent("result handoff",platformName,"waiting","Send was attempted, but the page did not confirm acceptance. The message was not resent to avoid duplicates.");
-        throw new Error("AI chat send status is uncertain. Check the chat before retrying; the Rustudio result remains in the extension console.");
+        const afterComposer = findComposer();
+        const afterText = afterComposer ? readComposer(afterComposer).trim() : "";
+        const diagnostic = "Send method: "+sendMethod+
+          "; editor: "+(afterComposer?String(afterComposer.tagName||"unknown").toLowerCase():"not found")+
+          "; editor text length after send: "+afterText.length+
+          "; marker visible in chat: "+handoffVisibleOutsideComposer(value)+
+          ". Message contents are intentionally omitted.";
+        recordExecutionEvent("send diagnostics",platformName,"error",diagnostic);
+        recordExecutionEvent("result handoff",platformName,"waiting","Send was attempted, but the page did not confirm acceptance. "+diagnostic);
+        throw new Error("Meta AI did not confirm the send ("+sendMethod+"). See the send diagnostics activity entry. The JSON result remains in the Rustudio console.");
       }
       recordExecutionEvent("result handoff",platformName,"success","AI chat accepted the protocol message.");
       return {accepted:true};
