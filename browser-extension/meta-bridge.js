@@ -323,15 +323,22 @@
   }
 
   function requiresApproval(toolInfo) {
-    // MCP servers do not always expose annotations to the browser catalog.
-    // Rustudio also labels tool descriptions with [read] / [edit]; use that
-    // explicit capability label as a safe fallback, while keeping unknown
-    // tools approval-gated.
-    if (toolInfo?.annotations?.readOnlyHint === true) return false;
+    // Prefer explicit MCP capability metadata whenever the server provides it.
+    if (toolInfo?.annotations && Object.prototype.hasOwnProperty.call(toolInfo.annotations, "readOnlyHint")) {
+      return toolInfo.annotations.readOnlyHint !== true;
+    }
+
     const description = String(toolInfo?.description || "").trim();
     if (/^\[read\](?:\s|$)/i.test(description)) return false;
     if (/^\[edit\](?:\s|$)/i.test(description)) return true;
-    return true;
+
+    // Some Rustudio builds omit MCP annotations and [read]/[edit] labels.
+    // Recognize conventional read-only names so get_source/get_tree and
+    // similar inspection calls do not get trapped in the write queue.
+    const name = String(toolInfo?.name || "").trim();
+    const normalizedName = name.replace(/[_-]+/g, " ");
+    if (/\b(create|set|write|update|edit|delete|remove|insert|replace|apply|execute|run|publish|move|rename|clone|duplicate|clear|reset|enable|disable|start|stop|add)\b/i.test(normalizedName)) return true;
+    return /^(get|list|search|find|inspect|read|grep|query|fetch|describe|lookup|count|scan|enumerate|view|show|check|stat|status|session_info)(?:_|$)/i.test(name) ? false : true;
   }
 
 
