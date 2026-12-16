@@ -171,3 +171,14 @@ test("handoff confirmation scans unlabelled mobile chat messages without trustin
   assert.match(helper, /candidates\.length - 1400/);
   assert.doesNotMatch(helper, /\[data-message-author-role="user"\]/);
 });
+
+test("Meta AI mobile send detection searches the composer region for icon-only submit controls", () => {
+  const start = source.indexOf("function sendButton(");
+  const end = source.indexOf("\n\n  let handoffInFlight", start);
+  const sender = source.slice(start, end);
+  assert.match(sender, /function sendButton\(form, composer = null\)/);
+  assert.match(sender, /for \(let depth = 0; region && depth < 5/);
+  assert.match(sender, /input\[type="submit"\]/);
+  assert.match(sender, /el\.querySelector\("svg"\)/);
+  assert.match(source, /button = sendButton\(form,composer\)/);
+});
