@@ -249,25 +249,10 @@
     ], {protocol:"rustudio-bridge",version:1,action:"connect",connected:true,sessionInfo:sessionInfo});
   }
 
+  // Deliberately do not inject a setup protocol when a chat connects.
+  // Rustudio instructions are sent only in response to an explicit user task.
   async function ensureProtocolBootstrap() {
-    if (!connected || !conversationId || bootstrappedConversations.has(conversationId)) return;
-    // Wait briefly for Meta AI's composer to mount after SPA navigation.
-    let composer = findComposer();
-    for (let attempt=0; !composer && attempt<20; attempt++) {
-      await new Promise(resolve=>setTimeout(resolve,250));
-      composer=findComposer();
-    }
-    if (!composer || !connected || bootstrappedConversations.has(conversationId)) return;
-    const targetConversation = conversationId;
-    bootstrappedConversations.add(targetConversation);
-    try {
-      setStatus("Sending Rustudio protocol to this chat…");
-      await submitPrompt(buildConnectionBootstrap());
-      setStatus("Rustudio connected · protocol sent");
-    } catch(error) {
-      bootstrappedConversations.delete(targetConversation);
-      setStatus("Protocol injection failed: "+(error.message||"unknown error"));
-    }
+    return;
   }
 
   async function connectCurrentConversation() {
@@ -410,7 +395,7 @@
     return false;
   }
 
-  async function submitPrompt(value) {
+  async function submitPrompt(value, expectedDraft = "") {
     value = String(value == null ? "" : value);
     if (value.length > MAX_PROTOCOL_CHARS) throw new Error("Protocol handoff exceeds the 7000-character safety limit; shorten the requested tool output or inspect a narrower result.");
     if (handoffInFlight) throw new Error("A previous AI chat handoff is still being checked. No duplicate was sent.");
@@ -421,8 +406,15 @@
       const composer = findComposer();
       if (!composer) throw new Error("AI chat message box was not found.");
       const form = composer.closest("form");
+      const draftBeforeHandoff = readComposer(composer);
+      const expected = String(expectedDraft || "").trim();
+      if (draftBeforeHandoff.trim() !== expected) {
+        throw new Error(draftBeforeHandoff.trim()
+          ? "Your draft was left untouched. Send or clear it before the Rustudio handoff."
+          : "The chat composer changed before handoff; no text was replaced.");
+      }
       captureAssistantBaseline();
-      recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message for the chat composer.");
+      recordExecutionEvent("result handoff",platformName,"running","Preparing protocol message without replacing an unrelated draft.");
       writeComposer(composer, value);
 
       // React-controlled editors can reject programmatic insertion. Verify the
@@ -506,7 +498,7 @@
       renderApprovalUI();
       setStatus(outcome.results?.every(item=>item.ok)?"Approved Studio changes applied":"Some approved changes failed");
       const feedback="[RUSTUDIO_BRIDGE_APPROVAL_JSON]\n"+JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"approval_result",result:outcome}})+"\nReport these actual results to the user. Verify successful changes by reading affected objects back. Do not perform additional writes without another approval.";
-      await submitPrompt(feedback);
+      await submitPrompt(feedback, userText);
     } catch(error) {
       setStatus("Approval error: "+(error.message||"unknown error"));
     } finally {
@@ -1328,7 +1320,7 @@
         try {
           await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\n" +
             JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results:prepareResultsForHandoff(results)}}) +
-            "\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.");
+            "\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.", userText);
         } catch (handoffError) {
           const output=toolConsole && toolConsole.querySelector("[data-result]");
           if(output) output.textContent += "\n\nMeta AI handoff failed: "+(handoffError.message||String(handoffError))+"\nThe MCP result above is the actual Rustudio response.";
@@ -1344,7 +1336,7 @@
     try {
       const enriched = "[RUSTUDIO_TASK_JSON]\n" + protocolPrompt(userText);
       startResponseObserver();
-      await submitPrompt(enriched);
+      await submitPrompt(enriched, userText);
       setStatus("Rustudio task delivered to Meta AI");
     } catch (e) {
       setStatus("Rustudio error: " + e.message);
