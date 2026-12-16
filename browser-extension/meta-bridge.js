@@ -1,5 +1,5 @@
 (() => {
-  if (window.__rustudioMetaChatInstalled) return;
+  if (window.__rustudioAIChatInstalled) return;
   window.__rustudioAIChatInstalled = true;
 
   const AI_PLATFORM = (() => {
