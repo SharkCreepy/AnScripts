@@ -220,8 +220,11 @@ test("handoff success requires the protocol marker in chat, not an empty compose
   assert.doesNotMatch(handoff, /composerCleared \|\| handoffVisibleOutsideComposer/);
 });
 
-test("mobile handoff does not invoke framework handlers as synthetic user actions", () => {
-  assert.doesNotMatch(source, /function reactPropsFor\(el\)/);
-  assert.doesNotMatch(source, /invokeReactHandler\(button, "onClick"\)/);
-  assert.match(source, /Tap Meta AI's own Send button/);
+test("mobile handoff uses native textarea events without calling private React handlers", () => {
+  const start = source.indexOf("async function submitPrompt(");
+  const end = source.indexOf("\\n  function isApproval(", start);
+  const handoff = source.slice(start, end);
+  assert.match(handoff, /recordExecutionEvent\("composer sync"/);
+  assert.doesNotMatch(handoff, /invokeReactHandler/);
+  assert.doesNotMatch(handoff, /reactPropsFor/);
 });
