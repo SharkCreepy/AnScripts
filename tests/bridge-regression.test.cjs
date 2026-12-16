@@ -108,14 +108,18 @@ test("one-time bootstrap and JSON result handoffs preserve unrelated drafts", ()
 });
 
 
-test("mobile handoff waits for a trusted provider send gesture", () => {
+test("mobile Meta AI handoff synchronizes React and invokes its Send control", () => {
+  assert.match(source, /function reactPropsFor\(el\)/);
+  assert.match(source, /function invokeReactHandler\(el, handlerName\)/);
+  assert.match(source, /function findMobileSendButton\(composer\)/);
   const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\n  function isApproval(", start);
+  const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /Mobile browsers do not permit extensions to synthesize a trusted/);
-  assert.match(handoff, /Tap Meta AI's own Send button to deliver it/);
+  assert.match(handoff, /invokeReactHandler\(composer, "onChange"\)/);
+  assert.match(handoff, /findMobileSendButton\(composer\)/);
+  assert.match(handoff, /invokeReactHandler\(sendButton, "onClick"\)/);
+  assert.match(handoff, /sendButton\.click\(\)/);
   assert.match(handoff, /handoffVisibleOutsideComposer\(value\)/);
-  assert.doesNotMatch(handoff, /button\.click\(\)|form\.requestSubmit\(|new KeyboardEvent\("keydown"/);
 });
 
 test("connection bootstrap carries a detectable marker for send confirmation", () => {
@@ -169,9 +173,13 @@ test("handoff confirmation scans unlabelled mobile chat messages without trustin
   assert.doesNotMatch(helper, /\[data-message-author-role="user"\]/);
 });
 
-test("mobile handoff does not synthesize provider send controls", () => {
-  assert.doesNotMatch(source, /button = sendButton\(form,composer\)/);
-  assert.match(source, /Tap Meta AI's own Send button/);
+test("mobile send discovery targets the live Meta AI Send control", () => {
+  const start = source.indexOf("function findMobileSendButton(");
+  const end = source.indexOf("function writeComposer(", start);
+  const helper = source.slice(start, end);
+  assert.match(helper, /querySelectorAll\('button,\[role="button"\]'\)/);
+  assert.match(helper, /send|submit/);
+  assert.match(helper, /stop|cancel|voice|attach|upload/);
 });
 
 test("mobile handoff logs safe composer and real-send diagnostics", () => {
@@ -183,23 +191,23 @@ test("mobile handoff logs safe composer and real-send diagnostics", () => {
   assert.match(handoff, /marker visible in chat/);
 });
 
-test("mobile handoff never retries synthetic clicks or Enter events", () => {
+test("mobile handoff does not use keyboard Enter as a send fallback", () => {
   const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\n  function isApproval(", start);
+  const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.doesNotMatch(handoff, /button\.click\(\)/);
-  assert.doesNotMatch(handoff, /requestSubmit\(/);
   assert.doesNotMatch(handoff, /new KeyboardEvent\(/);
-  assert.match(handoff, /Date\.now\(\) \+ 90000/);
+  assert.doesNotMatch(handoff, /requestSubmit\(/);
+  assert.match(handoff, /findMobileSendButton\(composer\)/);
 });
 
-test("mobile standalone textarea waits for native Meta AI send tap", () => {
+test("mobile standalone textarea attempts the provider send action", () => {
   const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\\n  function isApproval(", start);
+  const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /Tap Meta AI's own Send button/);
-  assert.doesNotMatch(handoff, /button\\.click\\(\\)/);
+  assert.match(handoff, /Sending Rustudio JSON to Meta AI/);
+  assert.doesNotMatch(handoff, /Tap Meta AI's own Send button to deliver it/);
 });
+
 test("native textarea handoff always synchronizes React through the native setter and input event", () => {
   const start = source.indexOf("function writeComposer(");
   const end = source.indexOf("\n\n  let handoffInFlight", start);
@@ -220,11 +228,11 @@ test("handoff success requires the protocol marker in chat, not an empty compose
   assert.doesNotMatch(handoff, /composerCleared \|\| handoffVisibleOutsideComposer/);
 });
 
-test("mobile handoff uses native textarea events without calling private React handlers", () => {
+test("mobile handoff calls React composer handlers only when exposed", () => {
   const start = source.indexOf("async function submitPrompt(");
-  const end = source.indexOf("\\n  function isApproval(", start);
+  const end = source.indexOf("function isApproval(", start);
   const handoff = source.slice(start, end);
-  assert.match(handoff, /recordExecutionEvent\("composer sync"/);
-  assert.doesNotMatch(handoff, /invokeReactHandler/);
-  assert.doesNotMatch(handoff, /reactPropsFor/);
+  assert.match(handoff, /invokeReactHandler\(composer, "onChange"\)/);
+  assert.match(handoff, /invokeReactHandler\(sendButton, "onClick"\)/);
 });
+
