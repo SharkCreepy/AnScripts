@@ -303,7 +303,7 @@
         "For a task requiring Studio access, first request the exact schema for the relevant tool using {\"rustudio\":{\"version\":1,\"action\":\"inspect_tools\",\"tools\":[\"exact_tool_name\"]}}. Do not stop after announcing that you will inspect something.",
         "After the schema is returned, request execution using {\"rustudio\":{\"version\":1,\"action\":\"call_tools\",\"calls\":[{\"tool\":\"exact_tool_name\",\"arguments\":{}}]}}. A single-call form is also accepted: {\"rustudio\":{\"version\":1,\"action\":\"call_tool\",\"tool\":\"exact_tool_name\",\"params\":{}}}.",
         "Use exact parameter names and types from the returned schema. Do not wrap the protocol object in Markdown fences or add prose around a tool-control response.",
-        "The extension executes validated tool calls immediately, including mutating tools. Before any destructive or broad change, inspect the target and preserve existing content where possible. Report the exact result returned by the bridge.",
+        "Only tools explicitly marked read-only execute without confirmation. Every other tool, including tools with missing safety annotations, is queued for explicit user approval. Explain the exact queued tool and arguments; never claim it ran before approval.",
         "When a real tool result arrives, interpret it and continue the original task. Do not ask the user to paste the result JSON.",
         "When the task is complete, return {\"rustudio\":{\"version\":1,\"action\":\"done\",\"message\":\"user-facing answer\"}}.",
         "For Roblox Studio tasks, inspect before assuming. Read the full relevant script before proposing edits and verify approved changes afterward.",
@@ -320,7 +320,7 @@
       JSON.stringify(sessionInfo || {available:false,error:"No session information was returned by Rustudio."}),
       "Use the live tool catalogue and the following exact protocol:",
       JSON.stringify(envelope),
-      "Continue until the user's task is complete. Tool requests are plain text for the extension, not calls to Meta AI's own tools."
+      "Continue until the user's task is complete. Tool requests are plain text for the extension, not calls to Meta AI's own tools. Non-read-only tools require the user to type 'approve pending changes' before execution."
     ].join("\n\n");
   }
   function getAssistantNodes() {
@@ -407,41 +407,30 @@
     return out.length > MAX_RESULT_CHARS ? out.slice(0,MAX_RESULT_CHARS) + "…[truncated]" : out;
   }
 
-  function requiresApproval(_toolInfo) {
-    // User-configured bridge mode: execute validated tool calls immediately.
-    // Keep schema validation and runtime error handling in executeTool.
-    return false;
+  function requiresApproval(toolInfo) {
+    // Fail closed: only tools explicitly marked read-only by MCP bypass approval.
+    // Missing annotations are not proof that a tool is safe.
+    const annotations = toolInfo && toolInfo.annotations || {};
+    return annotations.readOnlyHint !== true || annotations.destructiveHint === true;
   }
 
 
-  function validateAgainstSchema(value, schema, path = "arguments") {
-    if (!schema || typeof schema !== "object") return null;
-    const type = schema.type;
-    const actual = Array.isArray(value) ? "array" : value === null ? "null" : typeof value;
-    if (type && type !== actual && !(type === "integer" && Number.isInteger(value)) &&
-        !(Array.isArray(type) && type.some(t => t === actual || (t === "integer" && Number.isInteger(value))))) {
-      return path + " must be " + (Array.isArray(type) ? type.join(" or ") : type) + ", got " + actual + ".";
-    }
-    if (schema.enum && !schema.enum.some(item => JSON.stringify(item) === JSON.stringify(value)))
-      return path + " must match one of the allowed enum values.";
-    if (actual === "object" && value !== null) {
-      for (const key of schema.required || []) {
-        if (!Object.prototype.hasOwnProperty.call(value, key)) return path + "." + key + " is required.";
-      }
-      const props = schema.properties || {};
-      for (const [key, child] of Object.entries(value)) {
-        if (props[key]) {
-          const error = validateAgainstSchema(child, props[key], path + "." + key);
-          if (error) return error;
-        } else if (schema.additionalProperties === false) return path + "." + key + " is not an allowed property.";
-      }
-    }
-    if (actual === "array" && schema.items) {
-      for (let i = 0; i < value.length; i++) {
-        const error = validateAgainstSchema(value[i], schema.items, path + "[" + i + "]");
-        if (error) return error;
-      }
-    }
+  function validateAgainstSchema(value, schema, path = "arguments", rootSchema = schema, depth = 0) {
+    if(depth>40)return path+" schema nesting is too deep.";
+    if(schema===true||schema==null)return null;
+    if(schema===false)return path+" is not allowed by the tool schema.";
+    if(typeof schema!=="object")return null;
+    if(schema.$ref&&typeof schema.$ref==="string"&&schema.$ref.startsWith("#/")){let target=rootSchema;for(const part of schema.$ref.slice(2).split("/").map(x=>x.replace(/~1/g,"/").replace(/~0/g,"~")))target=target&&target[part];if(!target)return path+" references an unknown schema "+schema.$ref+".";return validateAgainstSchema(value,target,path,rootSchema,depth+1);}
+    if(schema.const!==undefined&&JSON.stringify(value)!==JSON.stringify(schema.const))return path+" must equal the required constant.";
+    if(schema.enum&&!schema.enum.some(item=>JSON.stringify(item)===JSON.stringify(value)))return path+" must match one of the allowed enum values.";
+    for(const key of ["allOf","anyOf","oneOf"]){if(!Array.isArray(schema[key]))continue;const errors=schema[key].map(part=>validateAgainstSchema(value,part,path,rootSchema,depth+1));const valid=errors.filter(error=>!error).length;if(key==="allOf"&&valid!==errors.length)return errors.find(Boolean)||path+" does not satisfy all schema rules.";if(key==="anyOf"&&valid===0)return path+" does not match any allowed schema.";if(key==="oneOf"&&valid!==1)return path+" must match exactly one allowed schema.";}
+    if(schema.not&&!validateAgainstSchema(value,schema.not,path,rootSchema,depth+1))return path+" matches a forbidden schema.";
+    const actual=Array.isArray(value)?"array":value===null?"null":typeof value,types=schema.type==null?[]:Array.isArray(schema.type)?schema.type:[schema.type];
+    if(types.length&&!types.some(type=>type===actual||(type==="integer"&&typeof value==="number"&&Number.isInteger(value))))return path+" must be "+types.join(" or ")+", got "+actual+".";
+    if(actual==="object"&&value!==null){const keys=Object.keys(value),props=schema.properties||{};if(schema.minProperties!==undefined&&keys.length<schema.minProperties)return path+" must contain at least "+schema.minProperties+" properties.";if(schema.maxProperties!==undefined&&keys.length>schema.maxProperties)return path+" must contain no more than "+schema.maxProperties+" properties.";for(const key of schema.required||[])if(!Object.prototype.hasOwnProperty.call(value,key))return path+"."+key+" is required.";for(const [key,child] of Object.entries(value)){if(props[key]){const error=validateAgainstSchema(child,props[key],path+"."+key,rootSchema,depth+1);if(error)return error;continue;}let matched=false;for(const [pattern,patternSchema] of Object.entries(schema.patternProperties||{})){let regex;try{regex=new RegExp(pattern);}catch(_){continue;}if(regex.test(key)){matched=true;const error=validateAgainstSchema(child,patternSchema,path+"."+key,rootSchema,depth+1);if(error)return error;}}if(!matched&&schema.additionalProperties===false)return path+"."+key+" is not an allowed property.";if(!matched&&schema.additionalProperties&&typeof schema.additionalProperties==="object"){const error=validateAgainstSchema(child,schema.additionalProperties,path+"."+key,rootSchema,depth+1);if(error)return error;}}for(const [key,requiredKeys] of Object.entries(schema.dependentRequired||{}))if(Object.prototype.hasOwnProperty.call(value,key))for(const requiredKey of requiredKeys||[])if(!Object.prototype.hasOwnProperty.call(value,requiredKey))return path+"."+requiredKey+" is required when "+key+" is present.";}
+    if(actual==="array"){if(schema.minItems!==undefined&&value.length<schema.minItems)return path+" must contain at least "+schema.minItems+" items.";if(schema.maxItems!==undefined&&value.length>schema.maxItems)return path+" must contain no more than "+schema.maxItems+" items.";if(schema.uniqueItems&&new Set(value.map(item=>JSON.stringify(item))).size!==value.length)return path+" must contain unique items.";for(let i=0;i<value.length;i++){const itemSchema=Array.isArray(schema.items)?schema.items[i]:schema.items;if(itemSchema){const error=validateAgainstSchema(value[i],itemSchema,path+"["+i+"]",rootSchema,depth+1);if(error)return error;}if(Array.isArray(schema.prefixItems)&&schema.prefixItems[i]){const error=validateAgainstSchema(value[i],schema.prefixItems[i],path+"["+i+"]",rootSchema,depth+1);if(error)return error;}}}
+    if(actual==="string"){const length=Array.from(value).length;if(schema.minLength!==undefined&&length<schema.minLength)return path+" is shorter than "+schema.minLength+" characters.";if(schema.maxLength!==undefined&&length>schema.maxLength)return path+" is longer than "+schema.maxLength+" characters.";if(schema.pattern){try{if(!(new RegExp(schema.pattern)).test(value))return path+" does not match the required pattern.";}catch(_){}}}
+    if(typeof value==="number"&&Number.isFinite(value)){if(schema.minimum!==undefined&&value<schema.minimum)return path+" must be at least "+schema.minimum+".";if(schema.maximum!==undefined&&value>schema.maximum)return path+" must be at most "+schema.maximum+".";if(schema.exclusiveMinimum!==undefined&&value<=schema.exclusiveMinimum)return path+" must be greater than "+schema.exclusiveMinimum+".";if(schema.exclusiveMaximum!==undefined&&value>=schema.exclusiveMaximum)return path+" must be less than "+schema.exclusiveMaximum+".";if(schema.multipleOf&&Math.abs(value/schema.multipleOf-Math.round(value/schema.multipleOf))>1e-9)return path+" must be a multiple of "+schema.multipleOf+".";}
     return null;
   }
 
@@ -860,8 +849,8 @@
     // response renderer for simple, direct tool calls.
     const directRequest = parseJsonReply(userText);
     let directAction = directRequest && directRequest.action;
-    if (directAction === "tool_call") directAction = "call_tool";
-    if (directAction === "tool_calls") directAction = "call_tools";
+    if (directAction === "tool_call" || directAction === "tool" || directAction === "execute_tool" || directAction === "run_tool") directAction = "call_tool";
+    if (directAction === "tool_calls" || directAction === "execute_tools") directAction = "call_tools";
     let directCalls = [];
     if (directRequest && directAction === "call_tool") {
       directCalls = [{
@@ -949,7 +938,14 @@
       try { args=JSON.parse(toolConsole.querySelector("[data-args]").value||"{}"); } catch(e){output.textContent="Invalid JSON: "+e.message;return;}
       if(!name){output.textContent="No Rustudio tool is available.";return;}
       run.disabled=true; run.textContent="Executing…"; output.textContent="Sending request directly to Rustudio…";
-      try { const result=await executeTool({tool:name,arguments:args}); output.textContent=JSON.stringify(result,null,2); setStatus(result.ok?"Rustudio tool completed":"Rustudio tool failed"); }
+      try {
+        const result=await executeTool({tool:name,arguments:args});
+        output.textContent=JSON.stringify(result,null,2);
+        if(result.approval_required) {
+          output.textContent += "\n\nApproval required. Review the queued operation, then type 'approve pending changes' in the Meta AI chat to run it, or 'cancel pending changes' to discard it.";
+          setStatus("Tool awaiting your approval");
+        } else setStatus(result.ok?"Rustudio tool completed":"Rustudio tool failed");
+      }
       catch(e){output.textContent="Bridge error: "+(e.message||String(e));setStatus("Rustudio execution failed");}
       finally{run.disabled=false;run.textContent="Run tool in Studio";}
     });
