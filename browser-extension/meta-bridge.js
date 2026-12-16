@@ -202,6 +202,7 @@
   let activeTask = "";
   let assistantBaseline = new Map();
   let executedCalls = new Map();
+  const inFlightCalls = new Map();
   let inspectedToolSchemas = new Set();
   let executionLog = [];
   let lastProcessed = "";
@@ -389,7 +390,7 @@
     const nodes = [];
     for (const selector of selectors) {
       for (const el of document.querySelectorAll(selector)) {
-        if (!el.getClientRects().length || status.contains(el) || nodes.includes(el)) continue;
+        if (!el.getClientRects().length || isRustudioUI(el) || nodes.includes(el)) continue;
         const label = [el.getAttribute("placeholder"),el.getAttribute("aria-label"),el.getAttribute("data-placeholder")].filter(Boolean).join(" ").toLowerCase();
         if (/(search|filter|find in chat)/.test(label)) continue;
         nodes.push(el);
@@ -670,7 +671,7 @@
       for (let i = Math.max(0, nodes.length - 100); i < nodes.length; i++) {
         const el = nodes[i];
         if (!el || !el.isConnected || status.contains(el) ||
-            el.closest("#rustudio-chat-status, #rustudio-chat-panel") ||
+            isRustudioUI(el) ||
             el.matches('textarea,input,[contenteditable="true"],[role="textbox"]')) continue;
         const text = (el.innerText || el.textContent || "").trim();
         if (text.length >= 10 && text.length <= 30000) found.add(el);
@@ -917,6 +918,10 @@
       recordExecutionEvent("deduplication",name,"cached","Repeated identical call returned its previous result; no second operation was sent.");
       return executedCalls.get(callKey);
     }
+    if (inFlightCalls.has(callKey)) {
+      recordExecutionEvent("deduplication",name,"waiting","An identical request is already running; reusing its result instead of sending a duplicate.");
+      return await inFlightCalls.get(callKey);
+    }
     if (requiresApproval(toolInfo)) {
       if (!pendingMutations.some(item=>item.key===callKey)) {
         if (pendingMutations.length>=8) {
@@ -931,23 +936,28 @@
     }
     recordExecutionEvent("MCP request",name,"running","Sending validated arguments to the Rustudio background connection.");
     const started=Date.now();
-    try {
-      const r = await sendRuntime({type:"RUSTUDIO_MCP_TOOL",conversationId,name:call.tool,args:call.arguments});
-      if (!r || !r.ok) {
-        const error=r&&r.error||"Rustudio tool failed.";
-        recordExecutionEvent("MCP response",name,"error",error+" ("+(Date.now()-started)+" ms)");
-        return {ok:false,error,schemaHint:buildSchemaHint(toolInfo),
-          correction:"The MCP tool rejected or failed this request. Check the schemaHint and actual error before deciding whether corrected arguments or a different tool are needed."};
+    const operation=(async()=>{
+      try {
+        const r = await sendRuntime({type:"RUSTUDIO_MCP_TOOL",conversationId,name:call.tool,args:call.arguments});
+        if (!r || !r.ok) {
+          const error=r&&r.error||"Rustudio tool failed.";
+          recordExecutionEvent("MCP response",name,"error",error+" ("+(Date.now()-started)+" ms)");
+          return {ok:false,error,schemaHint:buildSchemaHint(toolInfo),
+            correction:"The MCP tool rejected or failed this request. Check the schemaHint and actual error before deciding whether corrected arguments or a different tool are needed."};
+        }
+        const outcome={ok:true,result:r.result};
+        executedCalls.set(callKey,outcome);
+        recordExecutionEvent("MCP response",name,"success","Rustudio returned a result in "+(Date.now()-started)+" ms.");
+        return outcome;
+      } catch(error) {
+        const message=error&&error.message||String(error);
+        recordExecutionEvent("MCP transport",name,"error",message);
+        return {ok:false,error:"Could not reach the Rustudio background connection: "+message};
       }
-      const outcome={ok:true,result:r.result};
-      executedCalls.set(callKey,outcome);
-      recordExecutionEvent("MCP response",name,"success","Rustudio returned a result in "+(Date.now()-started)+" ms.");
-      return outcome;
-    } catch(error) {
-      const message=error&&error.message||String(error);
-      recordExecutionEvent("MCP transport",name,"error",message);
-      return {ok:false,error:"Could not reach the Rustudio background connection: "+message};
-    }
+    })();
+    inFlightCalls.set(callKey,operation);
+    try { return await operation; }
+    finally { if(inFlightCalls.get(callKey)===operation) inFlightCalls.delete(callKey); }
   }
 
   function normalizeToolCall(call) {
@@ -1193,6 +1203,12 @@
     assistantInspectTimer = null;
   }
 
+  function isRustudioUI(node) {
+    const element=node && (node.nodeType===1 ? node : node.parentElement);
+    return !!(element && element.closest &&
+      element.closest("#rustudio-chat-status,#rustudio-chat-panel,#rustudio-tool-launcher,#rustudio-tool-console,#rustudio-approval"));
+  }
+
   function startResponseObserver() {
     if (responseObserver) return;
     // Observe the page shell only while a Rustudio task is active. Meta AI's
@@ -1211,12 +1227,12 @@
         const target = record.target && (record.target.nodeType === 1
           ? record.target
           : record.target.parentElement);
-        if (!target || target.closest("#rustudio-chat-status, #rustudio-chat-panel")) continue;
+        if (!target || isRustudioUI(target)) continue;
         if (record.type === "characterData") { relevant = true; break; }
         if (record.type !== "childList" || !record.addedNodes.length) continue;
         for (const added of record.addedNodes) {
           if (added.nodeType !== 1) continue;
-          if (added.closest && added.closest("#rustudio-chat-status, #rustudio-chat-panel")) continue;
+          if (isRustudioUI(added)) continue;
           relevant = true;
           break;
         }
@@ -1234,7 +1250,7 @@
     // as a low-frequency fallback; never scan continuously while idle.
     assistantPollTimer = setInterval(() => {
       if (activeTask && !busy && !observerLock) inspectLatestAssistantNow();
-    }, 1000);
+    }, 1400);
   }
 
   function inspectLatestAssistant() {
