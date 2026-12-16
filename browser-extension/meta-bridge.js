@@ -754,6 +754,46 @@
     protocolRetryUsed = false;
     lastProcessed = "";
     if (event) { event.preventDefault(); event.stopImmediatePropagation(); }
+
+    // If the user pastes a Rustudio protocol envelope directly, execute that
+    // explicit request in the extension instead of asking Meta AI to echo it
+    // back as an assistant message. This avoids depending on Meta AI's DOM
+    // response renderer for simple, direct tool calls.
+    const directRequest = parseJsonReply(userText);
+    let directAction = directRequest && directRequest.action;
+    if (directAction === "tool_call") directAction = "call_tool";
+    if (directAction === "tool_calls") directAction = "call_tools";
+    let directCalls = [];
+    if (directRequest && directAction === "call_tool") {
+      directCalls = [{
+        tool: directRequest.tool || directRequest.name,
+        arguments: directRequest.arguments ?? directRequest.args ?? directRequest.input ?? directRequest.params ?? {}
+      }];
+    } else if (directRequest && directAction === "call_tools" && Array.isArray(directRequest.calls)) {
+      directCalls = directRequest.calls.map(call => ({
+        tool: call && (call.tool || call.name),
+        arguments: call && (call.arguments ?? call.args ?? call.input ?? call.params) || {}
+      }));
+    }
+    if (directCalls.length) {
+      setStatus("Rustudio executing requested tool…");
+      try {
+        const results = [];
+        for (const call of directCalls.slice(0,8)) {
+          results.push({tool:call.tool || "unknown",...(await executeTool(call))});
+        }
+        toolRounds = 1;
+        await submitPrompt("[RUSTUDIO_BRIDGE_RESULTS_JSON]\\n" +
+          JSON.stringify({rustudio:{protocol:"rustudio-bridge",version:1,action:"tool_results",task:activeTask,results}}) +
+          "\\nInterpret these actual tool results and answer the user's request. Do not issue another tool call unless needed to complete the task.");
+        setStatus(results.every(item=>item.ok) ? "Rustudio tool completed" : "Rustudio tool returned an error");
+      } catch (error) {
+        setStatus("Rustudio tool error: "+(error.message||"unknown error"));
+        await submitPrompt("The Rustudio bridge could not complete the pasted tool request: "+(error.message||"unknown error")+". Explain this error accurately.");
+      } finally { busy = false; }
+      return;
+    }
+
     setStatus("Preparing Rustudio tools…");
     try {
       const enriched = protocolPrompt(userText);
